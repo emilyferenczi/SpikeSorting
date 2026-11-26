@@ -1,12 +1,14 @@
 #!/bin/bash
 #SBATCH --nodes=1
-#SBATCH --mem=128G
-#SBATCH --partition=kempner
+#SBATCH --mem=4G
+#SBATCH --partition=kempner_cpu
 #SBATCH --account=kempner_bsabatini_lab
-#SBATCH --gres=gpu:1 
 #SBATCH --ntasks-per-node=1
-#SBATCH --cpus-per-task=2
+#SBATCH --cpus-per-task=1
 #SBATCH --time=24:00:00
+# 2026-11-25 (EF): this job only runs the nextflow controller (each step is its own Slurm job, nextflow_slurm.config), so it
+# runs on Kempner's CPU-only partition kempner_cpu with no GPU (was: partition kempner, 1 GPU, 2 cores, 128 GB -- the GPU sat
+# at 0 % for the whole 1-4.5 h of every v2 sort; peak memory 0.5-0.9 GB over ~100 runs).
 #SBATCH --output=ephys-%N.%x.%j.out
 #SBATCH --error=ephys-%N.%x.%j.err
 #SBATCH --mail-user shunli@g.harvard.edu

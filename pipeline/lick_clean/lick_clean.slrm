@@ -5,26 +5,27 @@
 # e.g. sbatch pipeline/lick_clean/lick_clean.slrm \
 #        /n/netscratch/bsabatini_lab/Lab/eferenczi/spikesorting_eftest/aind_input/20260805_EF405_g0 \
 #        /n/netscratch/bsabatini_lab/Lab/eferenczi/spikesorting_eftest2/aind_input/todo
-# CPU only (single-threaded python), no GPU: on kempner_interactive with the Kempner account since 2026-10-29 (Kempner's advice
-# for short CPU-only jobs, after Job Defense Shield flagged GPUs held at 0% by the earlier kempner_requeue version); before that
-# the FASRC 'test' partition (12 h, at most 5 jobs per user). resort_batch.sh passes --partition=$CLEAN_PARTITION and submits
-# at most MAX_CLEAN (5) at a time. Measured: 35-50 min per ~50-min session, peak memory ~14 GB on the busiest sessions.
+# CPU only (single-threaded python), no GPU: on kempner_cpu since 2026-11-25 (Kempner's CPU-only partition: at most 4 GB per
+# core, so -c = memory / 4 GB; per person 32 cores + 128 GB across all kempner_cpu jobs, extra jobs wait in the queue);
+# kempner_interactive 2026-10-29 .. 11-24, the FASRC 'test' partition before that. resort_batch.sh / resort_all.sh pass
+# --partition, -c and --mem per session and submit at most MAX_CLEAN at a time. Measured: 35-50 min per ~50-min session; peak
+# memory (Slurm, sampled every 30 s) 8.6 GB median, 19.5 GB max over 127 v2 jobs. The python env is unpacked on node-local
+# /scratch (pipeline/cluster_env.sh; Kempner handbook 24.4.4). Log: /n/netscratch/bsabatini_lab/Lab/eferenczi/slurm_logs/.
 # A job that is stopped (time limit, node failure) leaves <session>.partial; resubmitting removes it and starts again.
 #SBATCH --job-name=lick_clean
-#SBATCH --partition=kempner_interactive
+#SBATCH --partition=kempner_cpu
 #SBATCH --account=kempner_bsabatini_lab
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=1
+#SBATCH --cpus-per-task=5
 #SBATCH --mem=20G
 #SBATCH --time=02:30:00
-#SBATCH --output=lick_clean_%j.out
-#SBATCH --error=lick_clean_%j.err
+#SBATCH --output=/n/netscratch/bsabatini_lab/Lab/eferenczi/slurm_logs/lick_clean_%j.out
+#SBATCH --error=/n/netscratch/bsabatini_lab/Lab/eferenczi/slurm_logs/lick_clean_%j.err
 
 set -euo pipefail
 SRC=${1:?usage: sbatch lick_clean.slrm <session_dir> <out_parent_dir>}
 OUT=${2:?usage: sbatch lick_clean.slrm <session_dir> <out_parent_dir>}
-PY=/n/holylabs/LABS/bsabatini_lab/Users/eferenczi/envs/raw_extract/bin/python
-[ -x "$PY" ] || { echo "python env not found: $PY"; exit 1; }
+source "${SLURM_SUBMIT_DIR:?}/pipeline/cluster_env.sh"   # -> $PY on node-local /scratch
 mkdir -p "$OUT"
 echo "[$(date)] $SRC -> $OUT on $(hostname)"
 "$PY" "${SLURM_SUBMIT_DIR:?}/pipeline/lick_clean/lick_clean_raw.py" "$SRC" "$OUT" "${@:3}"   # extra options, e.g. --licks <file>

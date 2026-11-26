@@ -13,7 +13,7 @@
 #     whatever was skipped (e.g. after copying missing lick files).
 # Run from the SpikeSortingEF folder inside /usr/bin/tmux:
 #   pipeline/lick_clean/resort_all.sh emily_v2 pipeline/lick_clean/batches_v2.txt
-# Settings (environment): CLEAN_PARTITION (kempner_interactive), CLEAN_TIME (06:00:00), MAX_CLEAN (7), KEEP_CLEANED (0),
+# Settings (environment): CLEAN_PARTITION (kempner_cpu since 2026-11-25), CLEAN_TIME (06:00:00), MAX_CLEAN (7), KEEP_CLEANED (0),
 # RESORT_SRC (raw sessions, default <netscratch>/eferenczi/spikesorting/aind_input). Log: <base>/resort_all.log
 set -uo pipefail
 PROFILE=${1:?usage: resort_all.sh <profile> <batch file>}; BATCHFILE=${2:?usage: resort_all.sh <profile> <batch file>}
@@ -22,7 +22,8 @@ BASE=$(awk -F= -v p="$PROFILE" '$1==p {print $2}' pipeline/user_profiles.conf | 
 SRC=${RESORT_SRC:-/n/netscratch/bsabatini_lab/Lab/eferenczi/spikesorting/aind_input}
 LICKS=$BASE/lick_inputs; TODO=$BASE/aind_input/todo; DONE=$BASE/aind_input; STAGE=$BASE/aind_input_staged
 OUT=$BASE/aind_output_fordownload; TR=$BASE/transfer
-CLEAN_PARTITION=${CLEAN_PARTITION:-kempner_interactive}; CLEAN_TIME=${CLEAN_TIME:-06:00:00}; MAX_CLEAN=${MAX_CLEAN:-7}
+CLEAN_PARTITION=${CLEAN_PARTITION:-kempner_cpu}; CLEAN_TIME=${CLEAN_TIME:-06:00:00}; MAX_CLEAN=${MAX_CLEAN:-7}
+LOGS=/n/netscratch/bsabatini_lab/Lab/eferenczi/slurm_logs; mkdir -p "$LOGS"   # Slurm logs on netscratch, not in the code folder
 KEEP_CLEANED=${KEEP_CLEANED:-0}
 # cleaning options (2026-10-29: one place; the v2 pilot tests adding --second-contact-ms 0.5 3 --marker-pass)
 # 2026-10-31 (Emily: release): the v2 production setting -- final cleaning + large-transient model + burst step (4-ms window),
@@ -44,7 +45,8 @@ submit_clean() {   # cleaning jobs for one batch, into the staging folder
     [ -f "$LICKS/${s}_lick_onsets_imec.txt" ] || { echo "  $s: lick onsets missing -- SKIPPED"; SKIPPED+=("$s (lick onsets missing)"); continue; }
     while [ "$(squeue -u "$USER" -h -p "$CLEAN_PARTITION" -n lick_clean | wc -l)" -ge "$MAX_CLEAN" ]; do sleep 120; done
     nl=$(wc -l < "$LICKS/${s}_lick_onsets_imec.txt"); mem=$(( 4 + (nl * 3 + 999) / 1000 )); [ $mem -lt 6 ] && mem=6; [ $mem -gt 24 ] && mem=24; mem=$((mem + 8))   # + 8 GB: whole-recording scan (2026-10-29)
-    sbatch --partition="$CLEAN_PARTITION" --time="$CLEAN_TIME" --mem=${mem}G pipeline/lick_clean/lick_clean.slrm "$SRC/$s" "$STAGE" \
+    ncpu=$(( (mem + 3) / 4 ))   # kempner_cpu: at most 4 GB per core (2026-11-25)
+    sbatch --partition="$CLEAN_PARTITION" --time="$CLEAN_TIME" -c $ncpu --mem=${mem}G -o "$LOGS/lick_clean_%j.out" -e "$LOGS/lick_clean_%j.err" pipeline/lick_clean/lick_clean.slrm "$SRC/$s" "$STAGE" \
       --licks "$LICKS/${s}_lick_onsets_imec.txt" $CLEAN_OPTS
   done
 }
@@ -92,13 +94,13 @@ for i in "${!BATCHES[@]}"; do
   fi
   if [ -n "$(ls -A "$TODO")" ]; then
     wait_other_sorts
-    echo "[$(date)] sorting: $(ls "$TODO" | tr '\n' ' ')"
+    echo "[$(date)] sorting: $(ls --color=never "$TODO" | tr '\n' ' ')"
     pipeline/shun_spikesort_pipeline.sh pipeline/spike_sort.slrm "$PROFILE" || echo "[$(date)] the launcher reported problems -- see above"
   fi
   tar_and_tidy "$B"
-  echo "[$(date)] batch $((i + 1)) done; tars: $(ls "$TR" | grep -c '_v2.tar$')"
+  echo "[$(date)] batch $((i + 1)) done; tars: $(ls --color=never "$TR" | grep -c '_v2.tar$')"
 done
 echo "[$(date)] ALL BATCHES DONE"
 [ ${#SKIPPED[@]} -gt 0 ] && { echo "skipped (fix, then run the same command again):"; printf '  %s\n' "${SKIPPED[@]}"; }
 [ ${#FAILED[@]} -gt 0 ] && { echo "failed:"; printf '  %s\n' "${FAILED[@]}"; }
-ls -la "$TR"
+ls --color=never "$TR"

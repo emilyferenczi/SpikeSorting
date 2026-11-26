@@ -46,3 +46,24 @@ should show `ef_fixes` all true and `denoising_strategy: destripe`; the job log 
 
 After the test, if accepted: `pipeline/shun_spikesort_pipeline.sh pipeline/spike_sort.slrm emily_noband EF_FIXES=true` (or add
 `emily_noband.EF_FIXES=true` to `user_profiles.conf`).
+
+## Kempner partitions and cluster storage habits (2026-11-25)
+
+Kempner opened `kempner_cpu` (CPU-only: at most 4 GB per core; 32 cores + 128 GB per job and per person across all
+kempner_cpu jobs; 256 cores per lab; `-t` required, at most 7 days; no GPU) and capped the GPU partitions at 16 cores per GPU
+(240 GB per A100 GPU on `kempner`, 328 GB per H100 GPU / on `kempner_requeue`). The GPU partitions are for GPU jobs only.
+Our setup since then (no change to any sorting or cleaning setting -- only where jobs run and what they request):
+
+| job | partition, request |
+|---|---|
+| sort controller (`spike_sort.slrm`, nextflow) | kempner_cpu, 1 core, 4 GB (was `kempner` + an idle GPU, 128 GB) |
+| AIND CPU steps (`nextflow_slurm.config`) | kempner_cpu, sized per step from the v2 sorts' peak memory, x attempt on a retry |
+| Kilosort 4 / 2.5 | `kempner`, 1 GPU, 16 cores, 128 GB (unchanged) |
+| lick cleaning (`lick_clean.slrm`, `resort_batch.sh`, `resort_all.sh`) | kempner_cpu, memory per session as before, cores = memory / 4 GB |
+| unit lick check, hybrid copy, injection test, any python step (`run_py.slrm`) | kempner_cpu, 1-2 cores, 4-8 GB |
+
+Kempner handbook "Storage use by agents" (24.4.4, agent habits): every job unpacks the python env on the node's local
+/scratch (`pipeline/cluster_env.sh`, packed once with `sbatch pipeline/pack_env.slrm` -- conda-pack, on netscratch) instead
+of starting python from the env on holylabs; Slurm logs go to `/n/netscratch/bsabatini_lab/Lab/eferenczi/slurm_logs/` (or the
+batch's own log folder), not into the code folder; waiting loops ask `squeue` at most every 1-2 min; no `ls -l` / `find` /
+`du` over large folders.

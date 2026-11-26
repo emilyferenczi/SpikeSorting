@@ -1,6 +1,6 @@
 #!/bin/bash
-# Re-sort v2, one batch (2026-10-26; cleaning on kempner_interactive since 2026-10-29, Kempner's advice for short CPU-only jobs;
-# CLEAN_PARTITION=test switches back to the FASRC test partition): clean each session's raw data (lick_clean.slrm: --find detect --patch-ms 0.13, i.e.
+# Re-sort v2, one batch (2026-10-26; cleaning on kempner_cpu since 2026-11-25, Kempner's CPU-only partition -- kempner_interactive
+# 2026-10-29 .. 11-24, the FASRC test partition before that): clean each session's raw data (lick_clean.slrm: --find detect --patch-ms 0.13, i.e.
 # lick-contact transients found by shape, 3 components per electrode block subtracted, +-0.13 ms patch at each peak), sort
 # the cleaned copies with the launcher (EF fixes via the profile), then tar each output with its cleaning report for transfer.
 # Safe to re-run (e.g. after a login-node restart): existing cleaned copies are not redone, sessions already sorted are
@@ -21,7 +21,8 @@ mkdir -p "$TODO" "$TR"; JOBS=()
 echo "[$(date)] batch of $# session(s), profile $PROFILE, base $BASE"
 
 # 1. cleaning jobs (CPU only, no GPU, on CLEAN_PARTITION: at most MAX_CLEAN of this user's jobs there at a time)
-CLEAN_PARTITION=${CLEAN_PARTITION:-kempner_interactive}; MAX_CLEAN=${MAX_CLEAN:-5}
+CLEAN_PARTITION=${CLEAN_PARTITION:-kempner_cpu}; MAX_CLEAN=${MAX_CLEAN:-5}
+LOGS=/n/netscratch/bsabatini_lab/Lab/eferenczi/slurm_logs; mkdir -p "$LOGS"   # Slurm logs on netscratch, not in the code folder
 # 2026-10-29: copies slow down when several jobs share a node (40-63 min to copy 56-68 GB with 5 jobs on one node, vs ~15-20 min
 # alone), so a session can need more than the slrm's 2.5 h: CLEAN_TIME sets the limit per job (default 6 h)
 CLEAN_TIME=${CLEAN_TIME:-06:00:00}
@@ -33,11 +34,12 @@ for s in "$@"; do
   if [ -d "$TODO/$s" ] || [ -d "$DONE/$s" ]; then echo "  $s: cleaned copy exists"; continue; fi
   [ -d "$SRC/$s" ] || { echo "  $s: raw folder missing in $SRC -- SKIPPED"; continue; }
   [ -f "$LICKS/${s}_lick_onsets_imec.txt" ] || { echo "  $s: $LICKS/${s}_lick_onsets_imec.txt missing -- SKIPPED"; continue; }
-  while [ "$(squeue -u "$USER" -h -p "$CLEAN_PARTITION" | wc -l)" -ge "$MAX_CLEAN" ]; do sleep 120; done
+  while [ "$(squeue -u "$USER" -h -p "$CLEAN_PARTITION" -n lick_clean | wc -l)" -ge "$MAX_CLEAN" ]; do sleep 120; done   # cleaning jobs only (sort steps share kempner_cpu)
   # memory from the session's lick count (~2.6 MB per transient for the snippets + ~4 GB): 6 GB for a sated day, ~23 GB
   # for the busiest session, so the request stays close to what the job uses
   nl=$(wc -l < "$LICKS/${s}_lick_onsets_imec.txt"); mem=$(( 4 + (nl * 3 + 999) / 1000 )); [ $mem -lt 6 ] && mem=6; [ $mem -gt 24 ] && mem=24; mem=$((mem + 8))   # + 8 GB: whole-recording scan (2026-10-29)
-  jid=$(sbatch --parsable --partition="$CLEAN_PARTITION" --time="$CLEAN_TIME" --mem=${mem}G pipeline/lick_clean/lick_clean.slrm "$SRC/$s" "$TODO" --licks "$LICKS/${s}_lick_onsets_imec.txt" $CLEAN_OPTS) && JOBS+=("$jid") && echo "  $s: cleaning job $jid"
+  ncpu=$(( (mem + 3) / 4 ))   # kempner_cpu: at most 4 GB per core (2026-11-25)
+  jid=$(sbatch --parsable --partition="$CLEAN_PARTITION" --time="$CLEAN_TIME" -c $ncpu --mem=${mem}G -o "$LOGS/lick_clean_%j.out" -e "$LOGS/lick_clean_%j.err" pipeline/lick_clean/lick_clean.slrm "$SRC/$s" "$TODO" --licks "$LICKS/${s}_lick_onsets_imec.txt" $CLEAN_OPTS) && JOBS+=("$jid") && echo "  $s: cleaning job $jid"
 done
 
 # 2. wait for the cleaning jobs; refuse to sort if a copy is incomplete
@@ -46,9 +48,9 @@ done
 own_running() { local j; for j in "${JOBS[@]}"; do squeue -h -j "$j" -t PD,CF,R,CG,S 2>/dev/null | grep -q . && return 0; done; return 1; }   # -t: a finished job stays listed for MinJobAge (10 min)
 while [ ${#JOBS[@]} -gt 0 ] && own_running; do sleep 300; done
 if ls -d "$TODO"/*.partial >/dev/null 2>&1; then
-  echo "[$(date)] a cleaning job did not finish (.partial folder left) -- NOT sorting. Check lick_clean_*.out / .err:"; ls "$TODO"; exit 1
+  echo "[$(date)] a cleaning job did not finish (.partial folder left) -- NOT sorting. Check $LOGS/lick_clean_<job>.out / .err:"; ls --color=never "$TODO"; exit 1
 fi
-echo "[$(date)] cleaning done: $(ls "$TODO" | wc -l) session(s) to sort"
+echo "[$(date)] cleaning done: $(ls --color=never "$TODO" | wc -l) session(s) to sort"
 
 # 3. sort (the launcher skips sessions already sorted; moves todo -> aind_input only when every check passed)
 if [ -n "$(ls -A "$TODO")" ]; then
@@ -65,4 +67,4 @@ for s in "$@"; do
   cl="$DONE/$s"; [ -d "$cl/lick_clean" ] || cl="$TODO/$s"
   tar -cf "$t.tmp" -C "$OUT/${s}_output" . -C "$cl" lick_clean && mv "$t.tmp" "$t" && echo "  $s: $t"
 done
-echo "[$(date)] BATCH DONE"; ls -la "$TR"
+echo "[$(date)] BATCH DONE"; ls --color=never "$TR"

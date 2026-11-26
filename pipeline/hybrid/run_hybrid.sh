@@ -16,7 +16,6 @@ STAGE=${1:?usage: run_hybrid.sh build|sort <session> [...]}; s=${2:?session}
 H=/n/netscratch/bsabatini_lab/Lab/eferenczi/spikesorting_v2_hybrid
 RAW=/n/netscratch/bsabatini_lab/Lab/eferenczi/spikesorting/aind_input
 LICKS=/n/netscratch/bsabatini_lab/Lab/eferenczi/spikesorting_v2/lick_inputs
-PY=/n/holylabs/LABS/bsabatini_lab/Users/eferenczi/envs/raw_extract/bin/python
 mkdir -p "$H/hybrid_raw" "$H/logs"
 echo "[$(date)] $STAGE $s"
 
@@ -63,8 +62,9 @@ for s in "${SESS[@]}"; do
   [ -d "$CL/lick_clean" ] || { echo "  $s: cleaned copy not found -- no noclean unit check"; continue; }
   V=$H/noclean_view/$s; mkdir -p "$V"
   ln -sfn "$H/hybrid_raw/$s/${s}_imec0" "$V/${s}_imec0"; ln -sfn "$CL/lick_clean" "$V/lick_clean"
-  j=$(sbatch --parsable --job-name=unit_check --partition=kempner_interactive --account=kempner_bsabatini_lab --time=04:00:00 --mem=32G \
-      -o "$H/logs/unit_check_noclean_${s}_%j.out" --wrap="$PY pipeline/lick_clean/unit_lick_check.py $V $OUT/AIND_$s $uc")
+  # kempner_cpu since 2026-11-25 (peak ~3.4 GB over 107 unit checks); env unpacked on node-local /scratch (run_py.slrm)
+  j=$(sbatch --parsable --job-name=unit_check --partition=kempner_cpu --account=kempner_bsabatini_lab --time=04:00:00 -c 2 --mem=8G \
+      -o "$H/logs/unit_check_noclean_${s}_%j.out" pipeline/run_py.slrm pipeline/lick_clean/unit_lick_check.py "$V" "$OUT/AIND_$s" "$uc")
   echo "  $s: noclean unit check job $j"; jobs_nc+=("$j")
 done
 wait $pc; echo "[$(date)] clean condition finished (exit $?)"
@@ -76,4 +76,4 @@ for s in "${SESS[@]}"; do
   fi
   echo "[$(date)] HYBRID $s DONE"
 done
-ls -la "$H/clean/transfer" "$H/noclean/transfer" 2>/dev/null
+ls --color=never "$H/clean/transfer" "$H/noclean/transfer" 2>/dev/null

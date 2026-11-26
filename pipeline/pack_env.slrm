@@ -1,0 +1,22 @@
+#!/bin/bash
+# Pack a python env once, so jobs unpack it on node-local /scratch (pipeline/cluster_env.sh) instead of starting python from
+# holylabs (Kempner handbook 24.4.4 / 24.4.5.1, 2026-11-25; conda envs are packed with conda-pack). Run it again after any
+# change to the env. The packed copy lives on netscratch (FASRC deletes netscratch files older than 60 days from 2026-12-07:
+# when it is gone, jobs stop with a message and this is run again -- never touch the file only to keep it).
+# Submit from the SpikeSortingEF folder:   sbatch pipeline/pack_env.slrm [env name, default raw_extract]
+# Needs conda-pack (CONDA_PACK=<path to the conda-pack command> if it is not on PATH).
+#SBATCH --job-name=pack_env
+#SBATCH --partition=kempner_cpu
+#SBATCH --account=kempner_bsabatini_lab
+#SBATCH --cpus-per-task=1
+#SBATCH --mem=4G
+#SBATCH --time=01:00:00
+#SBATCH --output=/n/netscratch/bsabatini_lab/Lab/eferenczi/slurm_logs/%x_%j.out
+set -euo pipefail
+ENV_NAME=${1:-raw_extract}
+ENV_SRC=/n/holylabs/LABS/bsabatini_lab/Users/eferenczi/envs/$ENV_NAME
+DST=/n/netscratch/bsabatini_lab/Lab/eferenczi/envs; mkdir -p "$DST"
+CP=${CONDA_PACK:-conda-pack}; command -v "$CP" >/dev/null || { echo "conda-pack not found ($CP)"; exit 1; }
+"$CP" -p "$ENV_SRC" -o "$DST/$ENV_NAME.tar.tmp" --format tar --force
+mv "$DST/$ENV_NAME.tar.tmp" "$DST/$ENV_NAME.tar"
+ls --color=never -l "$DST/$ENV_NAME.tar"

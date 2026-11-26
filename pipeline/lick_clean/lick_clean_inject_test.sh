@@ -1,5 +1,6 @@
 #!/bin/bash
-# Injection test for the lick cleaning (lick_clean_inject_test.py), as dependent Slurm jobs on kempner_interactive:
+# Injection test for the lick cleaning (lick_clean_inject_test.py), as dependent Slurm jobs on kempner_cpu (since 2026-11-25;
+# sized from the 2026-10/11 runs: prepare / evaluate peak < 1.3 GB, each cleaning < 3 GB; env on node-local /scratch, run_py.slrm):
 #   1 prepare (injected copies A and B of a window)  ->  2 cleaning of A and B with each option set  ->  3 evaluate
 # Run from the SpikeSortingEF folder:
 #   pipeline/lick_clean/lick_clean_inject_test.sh <session> <T0> <T1> [<fit npz>]
@@ -11,8 +12,8 @@ S=${1:?session}; T0=${2:?T0}; T1=${3:?T1}
 # NEARLICK=1: inject the template transients between licks (40-120 ms after a marker; work folder <session>_nearlick)
 L=/n/netscratch/bsabatini_lab/Lab/eferenczi; RAW=$L/spikesorting/aind_input/$S; WK=$L/spikesorting_v2_pilotnew/inject/$S${LARGE:+_large}${NEARLICK:+_nearlick}
 FIT=${4:-$L/spikesorting_v2/aind_input/todo/$S/lick_clean/lick_clean_fit.npz}; LICKS=$L/spikesorting_v2/lick_inputs/${S}_lick_onsets_imec.txt
-PY=/n/holylabs/LABS/bsabatini_lab/Users/eferenczi/envs/raw_extract/bin/python; D=pipeline/lick_clean
-SB="sbatch --parsable --partition=kempner_interactive --account=kempner_bsabatini_lab --cpus-per-task=1"
+D=pipeline/lick_clean
+SB="sbatch --parsable --partition=kempner_cpu --account=kempner_bsabatini_lab"
 mkdir -p "$WK"
 declare -A CFG=(
   [cur]="--find detect --patch-ms 0.13"
@@ -35,21 +36,22 @@ declare -A CFG=(
 # (finalC / finalCL: the same options as final / finalL with the per-session calibrated, lick-only lower threshold, fork 2026-10-29 17:00)
 [ -n "${ONLY:-}" ] && { for c in "${!CFG[@]}"; do [[ " $ONLY " == *" $c "* ]] || unset "CFG[$c]"; done; }   # ONLY="final" runs only those
 if [ -f "$WK/inject.npz" ] && [ -d "$WK/A/$S" ] && [ -d "$WK/B/$S" ]; then
-  j1=$(sbatch --parsable --partition=kempner_interactive --account=kempner_bsabatini_lab --time=00:01:00 --mem=1G -o /dev/null --wrap="true")   # copies exist
+  j1=$($SB -c 1 --time=00:01:00 --mem=1G -o /dev/null --wrap="true")   # copies exist
 else
-j1=$($SB --job-name=inj_prep --time=01:00:00 --mem=16G -o "$WK/prepare_%j.out" \
-     --wrap="$PY $D/lick_clean_inject_test.py prepare $RAW $WK --fit $FIT --licks $LICKS --window $T0 $T1 ${LARGE:+--large $LARGE} ${NEARLICK:+--near-licks}")
+j1=$($SB --job-name=inj_prep --time=01:00:00 -c 1 --mem=4G -o "$WK/prepare_%j.out" \
+     pipeline/run_py.slrm $D/lick_clean_inject_test.py prepare $RAW $WK --fit $FIT --licks $LICKS --window $T0 $T1 ${LARGE:+--large $LARGE} ${NEARLICK:+--near-licks})
 fi
 echo "prepare: job $j1"
 deps=""; runs=""
 for c in "${!CFG[@]}"; do
   for v in A B; do
-    j=$($SB --job-name=inj_$c$v --time=02:00:00 --mem=24G --dependency=afterok:$j1 -o "$WK/clean_${c}_${v}_%j.out" \
-        --wrap="mkdir -p $WK/out_$c/$v && $PY $D/lick_clean_raw.py $WK/$v/$S $WK/out_$c/$v --licks $WK/${S}_lick_onsets_window.txt --no-scan ${CFG[$c]}")
+    mkdir -p "$WK/out_$c/$v"
+    j=$($SB --job-name=inj_$c$v --time=02:00:00 -c 2 --mem=8G --dependency=afterok:$j1 -o "$WK/clean_${c}_${v}_%j.out" \
+        pipeline/run_py.slrm $D/lick_clean_raw.py $WK/$v/$S $WK/out_$c/$v --licks $WK/${S}_lick_onsets_window.txt --no-scan ${CFG[$c]})
     deps="$deps:$j"
   done
   runs="$runs $c=$WK/out_$c/A,$WK/out_$c/B"
 done
-j3=$($SB --job-name=inj_eval --time=01:00:00 --mem=16G --dependency=afterok$deps -o "$WK/evaluate_%j.out" \
-     --wrap="$PY $D/lick_clean_inject_test.py evaluate $WK $runs")
+j3=$($SB --job-name=inj_eval --time=01:00:00 -c 1 --mem=4G --dependency=afterok$deps -o "$WK/evaluate_%j.out" \
+     pipeline/run_py.slrm $D/lick_clean_inject_test.py evaluate $WK $runs)
 echo "cleaning jobs:${deps//:/ }; evaluate: job $j3 (results: $WK/inject_results.json)"

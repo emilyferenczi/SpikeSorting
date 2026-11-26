@@ -385,7 +385,9 @@ fi
 mkdir -p "$pipeline_save_path"
 
 # Limit concurrent spike-sort jobs to avoid Kempner GPU exhaustion (QOSMaxGRESPerUser).
-# Each session uses ~2 GPUs (parent + 1 child). With kempner MaxTRESPU=16, 8 sessions fit.
+# Each session uses 1 GPU (its Kilosort job); since 2026-11-25 the parent job and every CPU step run on kempner_cpu without a
+# GPU (1 core per parent; all of a person's kempner_cpu jobs share 32 cores + 128 GB, so the 16-core pre/postprocessing steps of
+# different sessions run one or two at a time, the rest wait in the queue).
 MAX_CONCURRENT_JOBS=${MAX_CONCURRENT_JOBS:-8}
 
 # Arrays to collect sessions to process (job_folder and script name)

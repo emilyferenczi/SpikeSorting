@@ -1,0 +1,16 @@
+#!/bin/bash
+# Any CPU-only python step as a kempner_cpu job, with the env unpacked on node-local /scratch (pipeline/cluster_env.sh).
+# Submit from the SpikeSortingEF folder; size the request from what the step needs, at most 4 GB per core (--mem <= 4G x -c):
+#   sbatch -J <name> -c 2 --mem=8G -t 04:00:00 pipeline/run_py.slrm <script.py> [args ...]
+# (kempner_cpu, 2026-11-25: per job / per person 32 cores + 128 GB, per lab 256 cores, -t required, at most 7 days, no GPU.)
+#SBATCH --partition=kempner_cpu
+#SBATCH --account=kempner_bsabatini_lab
+#SBATCH --cpus-per-task=1
+#SBATCH --mem=4G
+#SBATCH --time=01:00:00
+#SBATCH --output=/n/netscratch/bsabatini_lab/Lab/eferenczi/slurm_logs/%x_%j.out
+set -euo pipefail
+source "${SLURM_SUBMIT_DIR:?}/pipeline/cluster_env.sh"
+echo "[$(date)] $* on $(hostname)"
+"$PY" "$@"
+echo "[$(date)] done"
