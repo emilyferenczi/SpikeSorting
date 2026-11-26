@@ -67,3 +67,7 @@ Kempner handbook "Storage use by agents" (24.4.4, agent habits): every job unpac
 of starting python from the env on holylabs; Slurm logs go to `/n/netscratch/bsabatini_lab/Lab/eferenczi/slurm_logs/` (or the
 batch's own log folder), not into the code folder; waiting loops ask `squeue` at most every 1-2 min; no `ls -l` / `find` /
 `du` over large folders.
+
+Exception (Emily 2026-11-25): only for a full re-sort of 60+ sessions (hopefully never needed) may we go back to the old
+setup -- every step on `kempner` with a GPU, the `nextflow_slurm.config` / `spike_sort.slrm` of commit 61abd14 -- and only
+after Emily decides it for that round. Everything else, including new single sessions or a few sorts, runs as above.
