@@ -63,7 +63,7 @@ Our setup since then (no change to any sorting or cleaning setting -- only where
 | unit lick check, hybrid copy, injection test, any python step (`run_py.slrm`) | kempner_cpu, 1-2 cores, 4-8 GB |
 
 Kempner handbook "Storage use by agents" (24.4.4, agent habits): every job unpacks the python env on the node's local
-/scratch (`pipeline/cluster_env.sh`, packed once with `sbatch pipeline/pack_env.slrm` -- conda-pack, on netscratch) instead
+/scratch (`pipeline/cluster_env.sh`, packed once with `sbatch pipeline/pack_env.slrm` -- conda-pack from `/n/holylabs/LABS/bsabatini_lab/Users/eferenczi/tools/conda_pack/` (installed 2026-11-28), on netscratch) instead
 of starting python from the env on holylabs; Slurm logs go to `/n/netscratch/bsabatini_lab/Lab/eferenczi/slurm_logs/` (or the
 batch's own log folder), not into the code folder; waiting loops ask `squeue` at most every 1-2 min; no `ls -l` / `find` /
 `du` over large folders.
