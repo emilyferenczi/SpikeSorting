@@ -167,6 +167,8 @@ process job_dispatch {
 	"""
 	#!/usr/bin/env bash
 	set -e
+	# EF fixes 2026-12-04: the capsules use CO_CPUS cores (else n_jobs -1 = every core of the node: 96 workers in a 16-core job)
+	export CO_CPUS=${task.cpus}
 
 	TASK_DIR=\$(pwd)
 
@@ -224,6 +226,8 @@ process preprocessing {
 	"""
 	#!/usr/bin/env bash
 	set -e
+	# EF fixes 2026-12-04: the capsules use CO_CPUS cores (else n_jobs -1 = every core of the node: 96 workers in a 16-core job)
+	export CO_CPUS=${task.cpus}
 
 	mkdir -p capsule
 	mkdir -p capsule/data
@@ -299,6 +303,8 @@ process spikesort_kilosort25 {
 	"""
 	#!/usr/bin/env bash
 	set -e
+	# EF fixes 2026-12-04: the capsules use CO_CPUS cores (else n_jobs -1 = every core of the node: 96 workers in a 16-core job)
+	export CO_CPUS=${task.cpus}
 
 	mkdir -p capsule
 	mkdir -p capsule/data
@@ -351,6 +357,8 @@ process spikesort_kilosort4 {
 	"""
 	#!/usr/bin/env bash
 	set -e
+	# EF fixes 2026-12-04: the capsules use CO_CPUS cores (else n_jobs -1 = every core of the node: 96 workers in a 16-core job)
+	export CO_CPUS=${task.cpus}
 
 	mkdir -p capsule
 	mkdir -p capsule/data
@@ -400,6 +408,8 @@ process spikesort_spykingcircus2 {
 	"""
 	#!/usr/bin/env bash
 	set -e
+	# EF fixes 2026-12-04: the capsules use CO_CPUS cores (else n_jobs -1 = every core of the node: 96 workers in a 16-core job)
+	export CO_CPUS=${task.cpus}
 
 	mkdir -p capsule
 	mkdir -p capsule/data
@@ -451,6 +461,8 @@ process postprocessing {
 	"""
 	#!/usr/bin/env bash
 	set -e
+	# EF fixes 2026-12-04: the capsules use CO_CPUS cores (else n_jobs -1 = every core of the node: 96 workers in a 16-core job)
+	export CO_CPUS=${task.cpus}
 
 	mkdir -p capsule
 	mkdir -p capsule/data
@@ -496,6 +508,8 @@ process curation {
 	"""
 	#!/usr/bin/env bash
 	set -e
+	# EF fixes 2026-12-04: the capsules use CO_CPUS cores (else n_jobs -1 = every core of the node: 96 workers in a 16-core job)
+	export CO_CPUS=${task.cpus}
 
 	mkdir -p capsule
 	mkdir -p capsule/data
@@ -542,6 +556,8 @@ process unit_classifier {
 	"""
 	#!/usr/bin/env bash
 	set -e
+	# EF fixes 2026-12-04: the capsules use CO_CPUS cores (else n_jobs -1 = every core of the node: 96 workers in a 16-core job)
+	export CO_CPUS=${task.cpus}
 
 	mkdir -p capsule
 	mkdir -p capsule/data
@@ -594,6 +610,8 @@ process visualization {
 	"""
 	#!/usr/bin/env bash
 	set -e
+	# EF fixes 2026-12-04: the capsules use CO_CPUS cores (else n_jobs -1 = every core of the node: 96 workers in a 16-core job)
+	export CO_CPUS=${task.cpus}
 
 	mkdir -p capsule
 	mkdir -p capsule/data
@@ -649,6 +667,8 @@ process results_collector {
 	"""
 	#!/usr/bin/env bash
 	set -e
+	# EF fixes 2026-12-04: the capsules use CO_CPUS cores (else n_jobs -1 = every core of the node: 96 workers in a 16-core job)
+	export CO_CPUS=${task.cpus}
 
 	mkdir -p capsule
 	mkdir -p capsule/data
@@ -694,6 +714,8 @@ process nwb_subject {
 	"""
 	#!/usr/bin/env bash
 	set -e
+	# EF fixes 2026-12-04: the capsules use CO_CPUS cores (else n_jobs -1 = every core of the node: 96 workers in a 16-core job)
+	export CO_CPUS=${task.cpus}
 
 	mkdir -p capsule
 	mkdir -p capsule/data
@@ -740,6 +762,8 @@ process nwb_ecephys {
 	"""
 	#!/usr/bin/env bash
 	set -e
+	# EF fixes 2026-12-04: the capsules use CO_CPUS cores (else n_jobs -1 = every core of the node: 96 workers in a 16-core job)
+	export CO_CPUS=${task.cpus}
 
 	mkdir -p capsule
 	mkdir -p capsule/data
@@ -790,6 +814,8 @@ process nwb_units {
 	"""
 	#!/usr/bin/env bash
 	set -e
+	# EF fixes 2026-12-04: the capsules use CO_CPUS cores (else n_jobs -1 = every core of the node: 96 workers in a 16-core job)
+	export CO_CPUS=${task.cpus}
 
 	mkdir -p capsule
 	mkdir -p capsule/data

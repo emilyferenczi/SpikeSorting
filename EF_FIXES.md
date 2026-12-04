@@ -29,15 +29,33 @@ detection stay per channel group as before; on a single shank that is the whole 
 the 4 shanks? by shank? if so then run on whole shank."). Three changes, none of which changes a four-shank run:
 - `pipeline/run_capsule_custom.py` `detect_multi_shank_probe`: after method 1 (an existing 'group' property with > 1 group, where
   every four-shank recording stops), the probe's part number / type (NP2000 / NP2003 / NP2004 = 1 shank, NP2010 / NP2013 / NP2014 =
-  4); method 3 also knows imDatPrb_type 2003 / 2004 / 2013 / 2014. Before, a single-shank NP2.0 fell through to the 4-shank default:
-  the processing stayed whole-shank (the reader's single group was kept) but the notes said "Multi-shank probe detected (4 shanks)".
-  Checked on stand-in recordings: four-shank -> (True, 4) before and after; NP2003 -> (True, 4) before, (False, 1) after.
+  4); method 3 also knows imDatPrb_type 2003 / 2004 / 2013 / 2014. In the pipeline this check never fires: the probe comes back
+  from job_dispatch's JSON without its annotations (the EF410 pilot log: "Probe part number ?, type ?"), so EF410 still fell
+  through to the 4-shank default. The contact-geometry rule below (2026-12-04) is what detects it.
 - `pipeline/lick_clean/lick_clean_raw.py` `electrode_blocks(M)`: four-shank probes keep shank x (depth above / below 2000 um);
   single-shank probes get one block per run of sites separated by depth gaps > 100 um (EF410: its three clusters, 158 / 126 / 100
   channels; the 2000 um split had given two blocks that each mixed clusters). Used by every lick_clean script that built blocks.
   Checked on all 204 recordings in 01_recordings: identical blocks on the 203 four-shank ones.
 - The `--low-rule` / `--large-rule` block counts are capped at the number of blocks (`min(N, n_blocks)`): with N = 3 (resort_batch.sh)
   every four-shank recording (4-8 blocks) is unchanged; on EF410 (3 blocks) the rules need all three blocks.
+
+## n_jobs = the job's cores; single-shank detection from the geometry (branch `ef410-njobs`, 2026-12-04)
+
+The EF410 pilot sort (2026-12-04) failed in preprocessing: both attempts were killed for memory (16 cores, 64 GB) about two minutes
+into writing the preprocessed binary, and the orphaned workers then held the job until its 4 h limit. The AIND capsules run
+`n_jobs = -1` (every core of the node: 96 on kempner_cpu nodes) unless `CO_CPUS` is set, and `main_slurm.nf` never set it, so
+every capsule ran 96 workers inside a 16-core job. Four-shank sorts got away with it (preprocessing peak 25-36 GB); EF410's single
+384-channel group needs more per worker and went over 64 GB. Two changes:
+- `pipeline/main_slurm.nf`: every process exports `CO_CPUS=${task.cpus}`, so n_jobs = the cores Slurm gave the task. Read by the
+  pinned preprocessing, Kilosort 2.5 / 4, SpykingCircus2, postprocessing, curation and visualization capsules (the others ignore
+  it). Only the number of parallel workers changes, not any processing setting.
+- `pipeline/run_capsule_custom.py` `detect_multi_shank_probe`: when the part number / type are missing, contacts all within 100 um
+  across = one shank (NP2.0 single shank 32 um, NP1.0 48 um; NP2.0 four-shank shanks 250 um apart), and the single-shank case
+  now writes "Single-shank probe detected (1 shank), no channel grouping" into the preprocessing notes (`processing.json`).
+  Processing was already whole-shank (the reader's single group was kept); only the notes said "4 shanks".
+  Checked on stand-ins built from the real meta files with the annotations removed (as in the pipeline): EF410 (True, 4) before,
+  (False, 1) after; EF407 1112 and EF405 0805 (four-shank) (True, 4) before and after. The CO_CPUS change is checked by the EF410
+  re-run (its log should show `N_JOBS: 16` and `n_jobs=16`).
 
 ## Running the test re-sort on Kempner (20260805_EF405_g0)
 

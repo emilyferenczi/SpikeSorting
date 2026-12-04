@@ -320,6 +320,14 @@ def detect_multi_shank_probe(recording, recording_dict: dict, data_folder: Path)
             if pn in four_pn or ptype in four_type:
                 print(f"\t[custom] ✓ NP2 4-shank from its part number / type ({pn or ptype})")
                 return True, 4
+            # EF fixes (2026-12-04): in the pipeline the probe comes back from job_dispatch's JSON without its annotations (part
+            # number / type are '?'), so the check above never fired on EF410 and it fell through to the 4-shank default again.
+            # Contacts all within 100 um across = one shank (NP2.0 single shank 32 um, NP1.0 48 um; NP2.0 four-shank shanks
+            # are 250 um apart). Four-shank recordings never get here (method 1).
+            xy = np.asarray(probe.contact_positions)
+            if len(xy) and np.ptp(xy[:, 0]) < 100:
+                print(f"\t[custom] ✓ Single-shank probe from its contact geometry ({np.ptp(xy[:, 0]):.0f} um across)")
+                return False, 1
             print(f"\t[custom]   Probe found, checking for shank information...")
             # Check if probe has shank_ids
             if hasattr(probe, 'get_shank_ids'):
@@ -723,6 +731,7 @@ if __name__ == "__main__":
                 preprocessing_notes += f"\n- Multi-shank probe detected ({num_shanks} shanks), grouping enabled"
             else:
                 print(f"\t[custom] Single-shank probe detected (no grouping needed)")
+                preprocessing_notes += f"\n- Single-shank probe detected (1 shank), no channel grouping"   # EF fixes 2026-12-04
             print(f"\t[custom] ========================================\n")
             # ================================================================
 
