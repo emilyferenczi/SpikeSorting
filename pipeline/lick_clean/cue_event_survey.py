@@ -34,7 +34,7 @@ def main():
     apf = next((src / f"{ses}_imec0").glob("*.ap.bin")); M = LC.read_meta(apf.with_suffix(".meta"))
     fs = float(M.get("imSampRate", LC.FS_DEFAULT)); nsv = int(M["nSavedChans"]); nch = nsv - 1
     uv = float(M["imAiRangeMax"]) / float(M["imMaxInt"]) / float(M.get("imChan0apGain", 100)) * 1e6
-    sh, y = LC.geometry(M); blocks = sh * 2 + (y > LC.SPLIT_UM); ub = np.unique(blocks)
+    sh, y = LC.geometry(M); blocks = LC.electrode_blocks(M); ub = np.unique(blocks)
     X = np.memmap(apf, dtype=np.int16, mode="r").reshape(-1, nsv); n = X.shape[0]; good = LS.working_channels(X, nch, fs)
     sos = butter(5, 300, "highpass", fs=fs, output="sos"); mg = int(0.03 * fs); rng = np.random.default_rng(0); w20 = int(0.02 * fs)
     noise = np.concatenate([cm_window(X, a, a + w20, nch, blocks, ub, good, sos, mg) for a in rng.integers(mg + fs, n - w20 - mg - fs, 200)])

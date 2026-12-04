@@ -218,7 +218,7 @@ def main():
     apf = next((src / f"{ses}_imec0").glob("*.ap.bin")); M = LC.read_meta(apf.with_suffix(".meta"))
     fs = float(M.get("imSampRate", LC.FS_DEFAULT)); nsv = int(M["nSavedChans"]); nch = nsv - 1
     uv = float(M["imAiRangeMax"]) / float(M["imMaxInt"]) / float(M.get("imChan0apGain", 100)) * 1e6
-    sh, y = LC.geometry(M); blocks = sh * 2 + (y > LC.SPLIT_UM)
+    sh, y = LC.geometry(M); blocks = LC.electrode_blocks(M)
     X = np.memmap(apf, dtype=np.int16, mode="r").reshape(-1, nsv)
     zf = list((cl / f"{ses}_imec0").glob("*.ap.bin")); Z = np.memmap(zf[0], dtype=np.int16, mode="r").reshape(-1, nsv) if zf else None
     if Z is not None and Z.shape != X.shape:   # a --window test copy: the raw side is the same window of the source

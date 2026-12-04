@@ -51,7 +51,7 @@ def prepare(src, work, fit, licks, win, seed=1, large_txt=None, near_licks=False
     apf = next((src / f"{ses}_imec0").glob("*.ap.bin")); M = LC.read_meta(apf.with_suffix(".meta")); M_text = apf.with_suffix(".meta").read_text()
     fs = float(M.get("imSampRate", LC.FS_DEFAULT)); nsv = int(M["nSavedChans"]); nch = nsv - 1
     uv = float(M["imAiRangeMax"]) / float(M["imMaxInt"]) / float(M.get("imChan0apGain", 100)) * 1e6
-    sh, y = LC.geometry(M); blocks = sh * 2 + (y > LC.SPLIT_UM); ub = np.unique(blocks)
+    sh, y = LC.geometry(M); blocks = LC.electrode_blocks(M); ub = np.unique(blocks)
     xs = np.array([float(e.split(":")[1]) for e in re.findall(r"\(([^()]*)\)", M["snsGeomMap"])[1:]])
     X = np.memmap(apf, dtype=np.int16, mode="r").reshape(-1, nsv); s0, s1 = int(win[0] * fs), int(win[1] * fs); n = s1 - s0
     F = np.load(fit, allow_pickle=True); T = np.asarray(F["template"], np.float32); amp = np.asarray(F["amp"], np.float32); pre = int(LC.PRE_MS * fs / 1000); W = T.shape[0]
@@ -208,7 +208,7 @@ def stats(work, fitdir):
     2000 random lick-free sites away from injections -- score z, shape r, blocks with the shape, energy -> inject_stats.npz"""
     work = Path(work); I = dict(np.load(work / "inject.npz", allow_pickle=True)); ses = str(I["session"]); fs = float(I["fs"])
     fa = next((work / "A" / ses / f"{ses}_imec0").glob("*.ap.bin")); M = LC.read_meta(fa.with_suffix(".meta")); nsv = int(M["nSavedChans"]); nch = nsv - 1
-    sh, y = LC.geometry(M); blocks = sh * 2 + (y > LC.SPLIT_UM); ub = np.unique(blocks); A = np.memmap(fa, dtype=np.int16, mode="r").reshape(-1, nsv)
+    sh, y = LC.geometry(M); blocks = LC.electrode_blocks(M); ub = np.unique(blocks); A = np.memmap(fa, dtype=np.int16, mode="r").reshape(-1, nsv)
     F = np.load(Path(fitdir) / ses / "lick_clean" / "lick_clean_fit.npz", allow_pickle=True)
     P = json.loads((Path(fitdir) / ses / "lick_clean" / "lick_clean_params.json").read_text()); sig = np.asarray(P["detection"]["noise_uV_bits"])
     U = np.asarray(F["detect_template"], np.float64) / sig; u = U / np.linalg.norm(U); un = np.linalg.norm(u, axis=0) + 1e-9

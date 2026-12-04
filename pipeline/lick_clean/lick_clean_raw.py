@@ -44,6 +44,7 @@ from scipy.signal import butter, sosfiltfilt
 FS_DEFAULT = 30000.0
 PRE_MS, POST_MS, JIT_MS, CORE_MS, TAPER_MS, MARGIN_MS = 10.0, 10.0, 3.0, 1.5, 3.0, 30.0
 SPLIT_UM = 2000.0                                       # electrode blocks: shank x (depth above / below)
+BLOCK_GAP_UM = 100.0     # single-shank probes: a block = sites whose neighbouring depths are < 100 um apart (EF410, 2026-12-03)
 
 
 def log(*a):
@@ -61,6 +62,27 @@ def geometry(M):
     ents = re.findall(r"\(([^()]*)\)", M["snsGeomMap"])[1:]
     g = np.array([[float(v) for v in e.split(":")[:3]] for e in ents])
     return g[:, 0].astype(int), g[:, 2]
+
+
+def electrode_blocks(M):
+    """Electrode blocks for the per-block common mode and the block-count rules.
+    Multi-shank probes (NP2013 / NP2014, every sort up to 2026-12): shank x (depth above / below SPLIT_UM) -- unchanged.
+    Single-shank probes (NP2003 / NP2004; EF410 from 2026-12-03): the contiguous runs of sites, split where neighbouring depths
+    are > BLOCK_GAP_UM apart (EF410: its three channel clusters; SPLIT_UM would cut one cluster and join two others).
+    The probe's shank count comes from the snsGeomMap header (probe, shanks, shank pitch, width), not from the sites in use."""
+    sh, y = geometry(M)
+    n_shanks = int(re.match(r"\(\s*[^,]*,\s*(\d+)", M["snsGeomMap"]).group(1))
+    if n_shanks > 1:
+        return sh * 2 + (y > SPLIT_UM)
+    order = np.argsort(y, kind="stable"); b = np.empty(len(y), int)
+    b[order] = np.r_[0, np.cumsum(np.diff(y[order]) > BLOCK_GAP_UM)]
+    return b
+
+
+def block_rule(M):
+    """the block rule electrode_blocks used, for the params files"""
+    n_shanks = int(re.match(r"\(\s*[^,]*,\s*(\d+)", M["snsGeomMap"]).group(1))
+    return f"shank x depth above / below {SPLIT_UM:g} um" if n_shanks > 1 else f"depth runs, gaps > {BLOCK_GAP_UM:g} um (single shank)"
 
 
 def lick_samples(sync_file, n_ap):
@@ -203,7 +225,7 @@ def detect(X, trig, fs, nch, blocks, chunk_s=4.0, marker_pass=False, low_rule=No
         if low_rule:
             eb = np.sqrt(np.stack([np.convolve(c[:, j] ** 2, np.ones(2 * h + 1), "valid") for j in range(len(ub))], 1)) + 1e-6
             nbk = ((mb / (eb * un)) >= LOW_BLOCK_R).sum(1)
-            low_ok = (z >= low_rule[0]) & (r >= low_rule[1]) & (nbk >= low_rule[2])
+            low_ok = (z >= low_rule[0]) & (r >= low_rule[1]) & (nbk >= min(low_rule[2], len(ub)))
         for ok_, store in ((main_ok, "main"), (low_ok & ~main_ok, "low")):     # main rules; lower-threshold candidates kept apart
             pk = np.flatnonzero(ok_)
             if not len(pk):
@@ -219,7 +241,7 @@ def detect(X, trig, fs, nch, blocks, chunk_s=4.0, marker_pass=False, low_rule=No
                 lct.append(a + keep); lcz.append(z[keep]); lcr.append(r[keep])
         if large_rule:   # shape-free: big on most blocks at once (instantaneous whitened common mode)
             ci = c[h:h + (b - a)]; E_ = np.sqrt((ci ** 2).sum(1)); nbz = (np.abs(ci) >= large_rule[1]).sum(1)
-            q = np.flatnonzero((E_ >= large_rule[0]) & (nbz >= large_rule[2]))
+            q = np.flatnonzero((E_ >= large_rule[0]) & (nbz >= min(large_rule[2], len(ub))))
             kl = []
             for x in q[np.argsort(-E_[q])]:
                 if all(abs(x - k) > int(DET_REFRACT_MS * fs / 1000) for k in kl):
@@ -491,7 +513,7 @@ def main():
         apf = next((src / f"{ses}_imec0").glob("*.ap.bin")); M = read_meta(apf.with_suffix(".meta"))
         fs = float(M.get("imSampRate", FS_DEFAULT)); nsv = int(M["nSavedChans"]); nch = nsv - 1
         uv = float(M["imAiRangeMax"]) / float(M["imMaxInt"]) / float(M.get("imChan0apGain", 100)) * 1e6
-        sh, y = geometry(M); blocks = sh * 2 + (y > SPLIT_UM)
+        sh, y = geometry(M); blocks = electrode_blocks(M)
         X = np.memmap(apf, dtype=np.int16, mode="r").reshape(-1, nsv); Z = np.memmap(next((cl / f"{ses}_imec0").glob("*.ap.bin")), dtype=np.int16, mode="r").reshape(-1, nsv)
         F = np.load(cl / "lick_clean" / "lick_clean_fit.npz")
         if "template" not in F:
@@ -504,7 +526,7 @@ def main():
     apf = next((src / f"{ses}_imec0").glob("*.ap.bin")); M = read_meta(apf.with_suffix(".meta"))
     fs = float(M.get("imSampRate", FS_DEFAULT)); nsv = int(M["nSavedChans"]); nch = nsv - 1
     uv = float(M["imAiRangeMax"]) / float(M["imMaxInt"]) / float(M.get("imChan0apGain", 100)) * 1e6
-    sh, y = geometry(M); blocks = sh * 2 + (y > SPLIT_UM)
+    sh, y = geometry(M); blocks = electrode_blocks(M)
     X = np.memmap(apf, dtype=np.int16, mode="r").reshape(-1, nsv); n_ap = X.shape[0]
     if a.licks:
         trig = np.loadtxt(a.licks, dtype=np.int64).ravel(); trig = trig[(trig > 0) & (trig < n_ap - 1)]; lick_src = str(Path(a.licks).resolve())
@@ -694,7 +716,7 @@ def main():
                                      peak_uV_after=float(np.abs(after[core][:, blocks == b]).max(0).mean() * uv))
                         for k, b in enumerate(est["blocks"])},
                 params=dict(pre_ms=PRE_MS, post_ms=POST_MS, jitter_ms=JIT_MS, core_ms=CORE_MS, taper_ms=TAPER_MS, highpass_hz=300,
-                            split_um=SPLIT_UM, source=str(src), licks_from=lick_src), date=time.strftime("%Y-%m-%d %H:%M"))
+                            split_um=SPLIT_UM, block_rule=block_rule(M), n_blocks=int(len(np.unique(blocks))), source=str(src), licks_from=lick_src), date=time.strftime("%Y-%m-%d %H:%M"))
     rep = dst / "lick_clean"; rep.mkdir(exist_ok=True)                      # report files in their own subfolder
     (rep / "lick_clean_params.json").write_text(json.dumps(summ, indent=1))
     np.savez_compressed(rep / "lick_clean_fit.npz", template=T, starts=starts_all, starts_pass1=est["starts"], starts_residual=starts2, amp=est["amp"], blocks=est["blocks"], shift=est["shift"],

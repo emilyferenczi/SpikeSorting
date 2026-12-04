@@ -22,6 +22,23 @@ Tested 2026-10-24 with SpikeInterface 0.101.2 on 5 min of 20260805_EF405_g0: as 
 **Status: pending the test re-sort of 20260805_EF405_g0.** Until that is checked, `main` (= Shun's pipeline) is what produced
 all existing sorts. Which setup to use for the GPe project is tracked in gpe-neuropixels `neuropixels/spikesorting/README.md`.
 
+## Single-shank probes (EF410, NP2003; branch `ef410-single-shank`, 2026-12-03)
+
+EF410 (from 2026-12-03) has a single-shank NP2.0 probe (NP2003) with three channel clusters on the shank. Destripe / CMR / bad-channel
+detection stay per channel group as before; on a single shank that is the whole shank (Emily 2026-12-03: "how is destriping done on
+the 4 shanks? by shank? if so then run on whole shank."). Three changes, none of which changes a four-shank run:
+- `pipeline/run_capsule_custom.py` `detect_multi_shank_probe`: after method 1 (an existing 'group' property with > 1 group, where
+  every four-shank recording stops), the probe's part number / type (NP2000 / NP2003 / NP2004 = 1 shank, NP2010 / NP2013 / NP2014 =
+  4); method 3 also knows imDatPrb_type 2003 / 2004 / 2013 / 2014. Before, a single-shank NP2.0 fell through to the 4-shank default:
+  the processing stayed whole-shank (the reader's single group was kept) but the notes said "Multi-shank probe detected (4 shanks)".
+  Checked on stand-in recordings: four-shank -> (True, 4) before and after; NP2003 -> (True, 4) before, (False, 1) after.
+- `pipeline/lick_clean/lick_clean_raw.py` `electrode_blocks(M)`: four-shank probes keep shank x (depth above / below 2000 um);
+  single-shank probes get one block per run of sites separated by depth gaps > 100 um (EF410: its three clusters, 158 / 126 / 100
+  channels; the 2000 um split had given two blocks that each mixed clusters). Used by every lick_clean script that built blocks.
+  Checked on all 204 recordings in 01_recordings: identical blocks on the 203 four-shank ones.
+- The `--low-rule` / `--large-rule` block counts are capped at the number of blocks (`min(N, n_blocks)`): with N = 3 (resort_batch.sh)
+  every four-shank recording (4-8 blocks) is unchanged; on EF410 (3 blocks) the rules need all three blocks.
+
 ## Running the test re-sort on Kempner (20260805_EF405_g0)
 
 The launcher has an `EF_FIXES` knob (default `false`), and `pipeline/user_profiles.conf` has a profile `emily_eftest`:

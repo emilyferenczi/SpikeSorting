@@ -23,7 +23,7 @@ def survey(src, out):
     src = Path(src); ses = src.name; apf = next((src / f"{ses}_imec0").glob("*.ap.bin")); M = LC.read_meta(apf.with_suffix(".meta"))
     fs = float(M.get("imSampRate", LC.FS_DEFAULT)); nsv = int(M["nSavedChans"]); nch = nsv - 1
     uv = float(M["imAiRangeMax"]) / float(M["imMaxInt"]) / float(M.get("imChan0apGain", 100)) * 1e6
-    sh, y = LC.geometry(M); blocks = sh * 2 + (y > LC.SPLIT_UM); ub = np.unique(blocks)
+    sh, y = LC.geometry(M); blocks = LC.electrode_blocks(M); ub = np.unique(blocks)
     X = np.memmap(apf, dtype=np.int16, mode="r").reshape(-1, nsv); n = X.shape[0]; good = LS.working_channels(X, nch, fs)
     sos = butter(5, [300, 7500], "bandpass", fs=fs, output="sos"); mg = int(0.05 * fs); L = int(5 * fs)
     starts = np.linspace(int(0.08 * n), int(0.92 * n) - L, 6).astype(int)
@@ -59,7 +59,7 @@ def by_licking(src, licks, out, n_win=40, seed=0):
     src = Path(src); ses = src.name; apf = next((src / f"{ses}_imec0").glob("*.ap.bin")); M = LC.read_meta(apf.with_suffix(".meta"))
     fs = float(M.get("imSampRate", LC.FS_DEFAULT)); nsv = int(M["nSavedChans"]); nch = nsv - 1
     uv = float(M["imAiRangeMax"]) / float(M["imMaxInt"]) / float(M.get("imChan0apGain", 100)) * 1e6
-    sh, y = LC.geometry(M); blocks = sh * 2 + (y > LC.SPLIT_UM); ub = np.unique(blocks)
+    sh, y = LC.geometry(M); blocks = LC.electrode_blocks(M); ub = np.unique(blocks)
     X = np.memmap(apf, dtype=np.int16, mode="r").reshape(-1, nsv); n = X.shape[0]; good = LS.working_channels(X, nch, fs); bg = blocks[good]
     mk = np.sort(np.loadtxt(licks, dtype=np.int64).ravel()); rng = np.random.default_rng(seed); w = int(0.2 * fs); mg = int(0.05 * fs)
     sos = butter(5, [300, 7500], "bandpass", fs=fs, output="sos")

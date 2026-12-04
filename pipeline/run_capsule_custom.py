@@ -305,6 +305,21 @@ def detect_multi_shank_probe(recording, recording_dict: dict, data_folder: Path)
     try:
         probe = recording.get_probe()
         if probe is not None:
+            # EF fixes (2026-12-03, EF410's single-shank NP2003): the probe's part number / type first. probeinterface leaves
+            # shank_ids empty on a single-shank probe, so without this a single-shank NP2.0 fell through to the 4-shank default.
+            # Four-shank recordings never get here (their 'group' property already has 4 groups, method 1).
+            single_pn, four_pn = ("NP2000", "NP2003", "NP2004"), ("NP2010", "NP2013", "NP2014")      # NP2.0 1-shank / 4-shank
+            single_type, four_type = ("21", "2003", "2004"), ("24", "2013", "2014")
+            ann = dict(getattr(probe, "annotations", None) or {})
+            pn = str(ann.get("part_number") or ann.get("model_name") or getattr(probe, "model_name", "") or "")
+            ptype = str(ann.get("probe_type", "")).strip()
+            print(f"\t[custom]   Probe part number {pn or '?'}, type {ptype or '?'}")
+            if pn in single_pn or ptype in single_type:
+                print(f"\t[custom] ✓ Single-shank probe from its part number / type ({pn or ptype})")
+                return False, 1
+            if pn in four_pn or ptype in four_type:
+                print(f"\t[custom] ✓ NP2 4-shank from its part number / type ({pn or ptype})")
+                return True, 4
             print(f"\t[custom]   Probe found, checking for shank information...")
             # Check if probe has shank_ids
             if hasattr(probe, 'get_shank_ids'):
@@ -384,6 +399,12 @@ def detect_multi_shank_probe(recording, recording_dict: dict, data_folder: Path)
                                     elif probe_type == 21:
                                         print(f"\t[custom] ✓ Detected NP2 1-shank from metadata (imDatPrb_type=21)")
                                         return False, 1
+                                    elif probe_type in (2003, 2004):
+                                        print(f"\t[custom] ✓ Detected NP2 1-shank from metadata (imDatPrb_type={probe_type})")
+                                        return False, 1
+                                    elif probe_type in (2013, 2014):
+                                        print(f"\t[custom] ✓ Detected NP2 4-shank from metadata (imDatPrb_type={probe_type})")
+                                        return True, 4
                                     elif probe_type == 0:
                                         print(f"\t[custom] ✓ Detected NP1 1-shank from metadata (imDatPrb_type=0)")
                                         return False, 1

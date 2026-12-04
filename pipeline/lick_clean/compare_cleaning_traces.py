@@ -20,7 +20,7 @@ def main():
         nsv = int(M["nSavedChans"]); ap[lab] = np.memmap(f, dtype=np.int16, mode="r").reshape(-1, nsv)
     fs = float(M.get("imSampRate", LC.FS_DEFAULT)); nch = nsv - 1
     uv = float(M["imAiRangeMax"]) / float(M["imMaxInt"]) / float(M.get("imChan0apGain", 100)) * 1e6
-    sh, y = LC.geometry(M); blocks = sh * 2 + (y > LC.SPLIT_UM)
+    sh, y = LC.geometry(M); blocks = LC.electrode_blocks(M)
     sos = butter(5, 300, "highpass", fs=fs, output="sos"); h, mg = int(0.020 * fs), int(0.03 * fs)
     n = min(len(X) for X in ap.values()); ev = np.sort(np.load(ef).astype(np.int64)); ev = ev[(ev > h + mg) & (ev < n - h - mg)]   # whole window inside the file
     ev = ev[np.linspace(0, len(ev) - 1, min(N, len(ev))).astype(int)]
