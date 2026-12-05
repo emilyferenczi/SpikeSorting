@@ -57,6 +57,33 @@ every capsule ran 96 workers inside a 16-core job. Four-shank sorts got away wit
   (False, 1) after; EF407 1112 and EF405 0805 (four-shank) (True, 4) before and after. The CO_CPUS change is checked by the EF410
   re-run (its log should show `N_JOBS: 16` and `n_jobs=16`).
 
+## All-zero templates: the visualization step works on a private copy of the analyzer (branch `ef-zero-templates`, 2026-12-05)
+
+12 of the first 70 v2 sorts (and the first EF410 sort) came out with an all-zero templates extension (waveforms, labels and metrics normal;
+best-channel templates, template metrics and peak channels all zero). Every broken sort whose nextflow trace survives (EF410 1203,
+EF407 1023 / 1029 / 1102 / 1106: 5 of 5) had a FAILED first visualization attempt followed by a successful retry; none of the ~75
+good sorts has one. Cause: the visualization capsule's sorting summary asks for percentile templates (SpikeInterface 0.101
+`plot_unit_waveforms`, shading 1 / 25 / 75 / 99), and `get_templates()` then saves the whole templates extension again
+(`save()` -> `create_group('templates', overwrite=True)`, once per percentile -- every good sort's analyzer carries those four
+percentiles). Nextflow stages the analyzer as a symlink to the postprocessing task's own output, so the rewrite hits the copy the
+results collector publishes. The EF410 attempt died inside that rewrite (`OSError: Directory not empty: 'std'` on netscratch) with
+the `average` group already deleted; the consolidated zarr metadata still lists it, so the retry read it back as zeros and saved
+the zeros.
+Emily 2026-12-05: "agree with a fix for all-zero templates". Chosen: the retry on a private copy (option b), not "no retry after a
+failed visualization" (option a). With (a) a failed attempt still leaves the postprocessing output half-deleted -- the run would
+stop instead of publishing zeros, but the sort (and a `-resume`, which reuses the damaged postprocessing output) would have to be
+redone every time; (b) keeps the postprocessing output out of reach of the visualization step altogether, so neither a failed
+attempt nor a successful one can change it, and the retry (for transient netscratch / memory failures) stays useful.
+- `pipeline/main_slurm.nf` (process visualization): before the capsule runs, each `capsule/data/postprocessed_*` symlink is
+  replaced by a copy of its target (~1.2 GB per recording, mostly waveforms). Nothing else changes: the published analyzer is the
+  postprocessing output as written (templates `average` + `std`; the four visualization-only percentile templates are no longer
+  added -- none of our code reads them).
+- `pipeline/test_visualization_private_copy.py`: local test with SpikeInterface 0.101.2 on a small synthetic sort; the attempt-1
+  failure is simulated as it happened (the `average` group removed, then the OSError), then the retry. 2026-12-05 (iMac,
+  `~/.venvs/si0101`): without the fix 6 / 6 units' published templates all zero (= the broken sorts); with the loop copied out
+  of `main_slurm.nf` 0 / 6, templates identical to before and the postprocessing output byte-identical -- PASS.
+Deploy (push, `git pull` on Kempner, snapshot refresh in gpe-neuropixels) only with Emily's OK.
+
 ## Running the test re-sort on Kempner (20260805_EF405_g0)
 
 The launcher has an `EF_FIXES` knob (default `false`), and `pipeline/user_profiles.conf` has a profile `emily_eftest`:

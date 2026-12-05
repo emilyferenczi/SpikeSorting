@@ -618,6 +618,21 @@ process visualization {
 	mkdir -p capsule/results
 	mkdir -p capsule/scratch
 
+	# EF fixes 2026-12-05 (all-zero templates; Emily: "agree with a fix for all-zero templates"): the visualization capsule's
+	# sorting summary asks for percentile templates, and SpikeInterface 0.101 then saves the whole templates extension again
+	# (get_templates -> save() -> create_group('templates', overwrite=True), once per percentile). Nextflow stages the analyzer
+	# as a symlink to the postprocessing task's own output, so that rewrite hit the copy the results collector publishes: a
+	# failed attempt left it half-deleted and the retry wrote all-zero templates (5 of 5 broken sorts, 0 of ~75 good ones).
+	# Replace each symlinked analyzer with a private copy first: the postprocessing output is never written here, and every
+	# retry starts from an intact copy (the retry itself stays).
+	for z in capsule/data/postprocessed_*; do
+		[ -L "\$z" ] || continue
+		src=\$(readlink -f "\$z")
+		rm "\$z"
+		cp -r "\$src" "\$z"
+		echo "[${task.tag}] private copy of \$(basename "\$z")"
+	done
+
 	echo "[${task.tag}] cloning git repo..."
 	git clone "https://github.com/AllenNeuralDynamics/aind-ephys-visualization.git" capsule-repo
 	git -C capsule-repo -c core.fileMode=false checkout f58ab7cda7757b4703da049a160a5677c2cd9c54 --quiet
