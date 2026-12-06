@@ -135,6 +135,7 @@ export BAD_CHANNELS
 # EF_FIXES          : true | false  (destripe on float32 + padding capped per shank + no silent CMR fallback; see EF_FIXES.md)
 # EF_PHASE_TABLE    : true | false  (phase shift with the meta's own ADC table, np_adc_shift.py; EF 2026-12-06, see EF_FIXES.md)
 # EF_SILENCE_PERIODS: true | false  (zeros over <session>/ef_silence_periods.csv stretches before the sort; EF 2026-12-06)
+# EF_ALL_GPU        : true | false  (every nextflow step on `kempner` with 1 GPU, as before 2026-11-25; 60+ re-sorts only)
 DENOISING_METHOD="destripe"
 REMOVE_BAD_CHANNELS="false"
 BANDPASS_FILTER="true"
@@ -143,6 +144,8 @@ BANDPASS_FREQ_MAX="10000"
 EF_FIXES="false"
 EF_PHASE_TABLE="false"
 EF_SILENCE_PERIODS="false"
+EF_ALL_GPU="false"
+export EF_ALL_GPU   # read by nextflow_slurm.config (default clusterOptions)
 
 # ================================
 # Build preprocessing args from knobs

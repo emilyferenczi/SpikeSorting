@@ -94,7 +94,7 @@ Deployed 2026-12-05 (Emily: "Ok to deploy the zero template fix"): pushed (1ef49
 running at the time), snapshot in gpe-neuropixels refreshed to a6478b7. The first sort after it is the field test: in its job log
 any failed visualization attempt should now be followed by normal templates (session QC summary: zero templates stay red).
 
-## NP2.0 phase-shift table from the meta (`EF_PHASE_TABLE`; branch `ef-phase-table`, 2026-12-06, NOT deployed)
+## NP2.0 phase-shift table from the meta (`EF_PHASE_TABLE`; branch `ef-phase-table`, 2026-12-06)
 
 Every sort up to v2 (and v1) used the NP1.0 ADC table in the phase-shift step (12 channels per ADC, 13 cycles: shift =
 ((c // 2) % 12) / 13 samples) on our NP2.0 probes (NP2003 / NP2013 / NP2014: 16 channels per ADC, 16 cycles, ((c % 32) // 2) / 16):
@@ -133,10 +133,10 @@ table given explicitly fails (0.75); `sort_shift` of the v2 json = the v2 zarr's
 (SpikeInterface 0.102.3) gives the same NP1.0 table; the existing hybrid designs fail make_hybrid's new check (0.75);
 rebuild_cleaned_copy.py on a synthetic session (all checks, report copied, refuses to overwrite). Not checked: a run in the
 container (SpikeInterface 0.101.2 + probeinterface 0.2.24) -- the pilot's job log, processing.json and `--check-json` are that check.
-Deploy (merge into ef-fixes, push, `git pull` on Kempner, snapshot refresh) waits for Emily's OK with the v3 round plan
-(gpe-neuropixels `neuropixels/spikesorting/RESORT_V3_PLAN.md`).
+Approved 2026-12-06 with the v3 round plan (gpe-neuropixels `neuropixels/spikesorting/RESORT_V3_PLAN.md`; Emily: "For sorting -
+all-GPU is fine (like previous rounds?) all others - yes ok"): merged into ef-fixes for deployment.
 
-## Silenced stretches for recordings that lost imec samples (`EF_SILENCE_PERIODS`; branch `ef-phase-table`, 2026-12-06, NOT deployed)
+## Silenced stretches for recordings that lost imec samples (`EF_SILENCE_PERIODS`; branch `ef-phase-table`, 2026-12-06)
 
 20261205_EF410_g0 (EF410 day 3) lost 59.1 s of imec samples in 368 short sync-pulse gaps (SpikeGLX 20250201 neither zero-fills
 nor logs missed samples; both came in 20250325): ~3,600 all-channel steps. Emily 2026-12-06: "for day 3: leave out the affected
@@ -149,6 +149,9 @@ stretches" (gpe-neuropixels RESORT_V3_PLAN.md option B).
   the number of stretches and their total. No file = unchanged.
 - Launcher knob `EF_SILENCE_PERIODS` (default false; `spike_sort.slrm`, `shun_spikesort_pipeline.sh`), on in `emily_v3` /
   `emily_v3pilot`.
+- Launcher knob `EF_ALL_GPU` (default false; exported by `spike_sort.slrm`, read by `nextflow_slurm.config`): every nextflow
+  step on `kempner` with one GPU, as every round before 2026-11-25 (Emily 2026-12-06 for v3: "all-GPU is fine (like previous
+  rounds?)"; 60+ session re-sorts only). On in `emily_v3` / `emily_v3pilot`; the controller job stays on kempner_cpu (1 core).
 - `pipeline/lick_clean/lick_clean_raw.py`: `imec_uncertain(sync_file)` (the one reader of the mask, 0-based [first, last];
   empty without one) and `lick_samples` drops NIDAQ licks that map into it (no reliable imec sample). Without a mask the output
   is identical (20261204_EF410_g0: 2,878 onsets, same md5 as its existing onset file).
