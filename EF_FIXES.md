@@ -60,15 +60,22 @@ every capsule ran 96 workers inside a 16-core job. Four-shank sorts got away wit
 ## All-zero templates: the visualization step works on a private copy of the analyzer (branch `ef-zero-templates`, 2026-12-05)
 
 12 of the first 70 v2 sorts (and the first EF410 sort) came out with an all-zero templates extension (waveforms, labels and metrics normal;
-best-channel templates, template metrics and peak channels all zero). Every broken sort whose nextflow trace survives (EF410 1203,
-EF407 1023 / 1029 / 1102 / 1106: 5 of 5) had a FAILED first visualization attempt followed by a successful retry; none of the ~75
-good sorts has one. Cause: the visualization capsule's sorting summary asks for percentile templates (SpikeInterface 0.101
+best-channel templates, template metrics and peak channels all zero). Every one of the 13 broken sorts had a FAILED first
+visualization attempt followed by a successful retry; the other 69 runs that reached the visualization step passed it on the
+first attempt, all with normal templates (6 more runs stopped earlier; nextflow console in each run's job log,
+`spikesorting_v2/pipeline/pipeline_<session>/ephys-*.out`, read 2026-12-05). Cause: the visualization capsule's sorting summary asks for percentile templates (SpikeInterface 0.101
 `plot_unit_waveforms`, shading 1 / 25 / 75 / 99), and `get_templates()` then saves the whole templates extension again
 (`save()` -> `create_group('templates', overwrite=True)`, once per percentile -- every good sort's analyzer carries those four
 percentiles). Nextflow stages the analyzer as a symlink to the postprocessing task's own output, so the rewrite hits the copy the
 results collector publishes. The EF410 attempt died inside that rewrite (`OSError: Directory not empty: 'std'` on netscratch) with
 the `average` group already deleted; the consolidated zarr metadata still lists it, so the retry read it back as zeros and saved
 the zeros.
+Trigger of the failed attempt (job logs, 2026-12-05): exit status 1 in all 13 (a Python error inside the capsule; never a time
+limit, memory kill or node failure, which give other codes -- e.g. 137 in the 3 preprocessing kills), at the same point, on
+different nodes and dates (sessions 0610 .. 1203), in 13 of 82 runs that reached the step; 1102 EF407 failed twice before the retry got through. The only
+error text that survives is EF410's (the run's work folder is deleted when a run finishes): the zarr rewrite could not remove the
+`std` folder it had just emptied (`Directory not empty`) on the shared network scratch disk. Why it fails there (a file still held
+open, or a second writer, at that moment) the logs do not say. The fix below does not remove the trigger: it makes it harmless.
 Emily 2026-12-05: "agree with a fix for all-zero templates". Chosen: the retry on a private copy (option b), not "no retry after a
 failed visualization" (option a). With (a) a failed attempt still leaves the postprocessing output half-deleted -- the run would
 stop instead of publishing zeros, but the sort (and a `-resume`, which reuses the damaged postprocessing output) would have to be
@@ -82,7 +89,10 @@ attempt nor a successful one can change it, and the retry (for transient netscra
   failure is simulated as it happened (the `average` group removed, then the OSError), then the retry. 2026-12-05 (iMac,
   `~/.venvs/si0101`): without the fix 6 / 6 units' published templates all zero (= the broken sorts); with the loop copied out
   of `main_slurm.nf` 0 / 6, templates identical to before and the postprocessing output byte-identical -- PASS.
-Deploy (push, `git pull` on Kempner, snapshot refresh in gpe-neuropixels) only with Emily's OK.
+Deployed 2026-12-05 (Emily: "Ok to deploy the zero template fix"): pushed (1ef4958..a6478b7), `git pull --ff-only` on Kempner
+(SpikeSortingEF at a6478b7; its `main_slurm.nf` md5 = the local one, the private-copy step in process visualization; no sort
+running at the time), snapshot in gpe-neuropixels refreshed to a6478b7. The first sort after it is the field test: in its job log
+any failed visualization attempt should now be followed by normal templates (session QC summary: zero templates stay red).
 
 ## Running the test re-sort on Kempner (20260805_EF405_g0)
 
