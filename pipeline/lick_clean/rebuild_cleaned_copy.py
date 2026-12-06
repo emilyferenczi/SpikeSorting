@@ -48,9 +48,11 @@ def main():
     if not all(chk.values()):
         raise SystemExit(f"{ses}: inputs do not match: {chk}")
     od = part / f"{ses}_imec0"; od.mkdir(parents=True); apc = od / apr.name
-    shutil.copy2(apr.with_suffix(".meta"), apc.with_suffix(".meta"))
+    # copyfile, not copy2 (2026-12-06): the copy is a new file and carries its own time -- copy2 kept the raw meta's time, so a copy
+    # rebuilt from an old Kempner raw would hold a meta already past the 60-day netscratch purge
+    shutil.copyfile(apr.with_suffix(".meta"), apc.with_suffix(".meta"))
     if a.report:
-        shutil.copytree(a.report, part / "lick_clean")
+        shutil.copytree(a.report, part / "lick_clean", copy_function=shutil.copyfile)
     Y = np.memmap(apc, dtype=np.int16, mode="w+", shape=X.shape); C = 4 * 30000
     for c0 in range(0, n, C):
         Y[c0:c0 + C] = cleaned_window(X, D, c0, c0 + C)
