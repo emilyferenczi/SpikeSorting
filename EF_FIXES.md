@@ -152,6 +152,10 @@ stretches" (gpe-neuropixels RESORT_V3_PLAN.md option B).
 - Launcher knob `EF_ALL_GPU` (default false; exported by `spike_sort.slrm`, read by `nextflow_slurm.config`): every nextflow
   step on `kempner` with one GPU, as every round before 2026-11-25 (Emily 2026-12-06 for v3: "all-GPU is fine (like previous
   rounds?)"; 60+ session re-sorts only). On in `emily_v3` / `emily_v3pilot`; the controller job stays on kempner_cpu (1 core).
+  With it, the retry-scaled core counts of visualization / nwb_ecephys stop at 16 (kempner's limit per GPU). Checked on Kempner
+  with nextflow 22.10.6: clusterOptions = kempner + 1 GPU only with EF_ALL_GPU=true (unset / false: kempner_cpu); a forced-retry
+  run gave visualization 10 / 16 / 16 cores (false: 10 / 20 / 30). `nextflow config` cannot parse nextflow_slurm.config on its
+  own (Unknown method `plus` on ConfigObject) -- the same before this change.
 - `pipeline/lick_clean/lick_clean_raw.py`: `imec_uncertain(sync_file)` (the one reader of the mask, 0-based [first, last];
   empty without one) and `lick_samples` drops NIDAQ licks that map into it (no reliable imec sample). Without a mask the output
   is identical (20261204_EF410_g0: 2,878 onsets, same md5 as its existing onset file).
