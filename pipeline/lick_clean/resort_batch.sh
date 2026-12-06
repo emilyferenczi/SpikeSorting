@@ -9,7 +9,10 @@
 #   pipeline/lick_clean/resort_batch.sh emily_v2 <session> [<session> ...]
 # Inputs: raw session folders in $RESORT_SRC (default <netscratch>/eferenczi/spikesorting/aind_input), lick onsets
 # <base>/lick_inputs/<session>_lick_onsets_imec.txt (from the server's sync files; extractLickContacts.py in gpe-neuropixels).
-# Outputs: <base>/aind_output_fordownload/<session>_output, tars in <base>/transfer/<session>_v2.tar
+# Outputs: <base>/aind_output_fordownload/<session>_output, tars in <base>/transfer/<session>_<TAR_TAG>.tar (TAR_TAG default v2)
+# Rebuild mode (v3 re-sort, prepared 2026-12-06, not approved): REBUILD_FROM=<dir> -- step 1 rebuilds each cleaned copy from its raw
+# folder + <dir>/<session>/lick_clean/ (the v2 cleaning report, lick_clean_diff.npz inside; rebuild_cleaned_copy.py, exact) instead
+# of cleaning again; no lick-onset file needed. e.g. REBUILD_FROM=<base>/v2_reports TAR_TAG=v3 resort_batch.sh emily_v3 <session> ...
 set -uo pipefail
 PROFILE=${1:?usage: resort_batch.sh <profile> <session> [...]}; shift
 [ $# -gt 0 ] || { echo "no sessions given"; exit 1; }
@@ -30,9 +33,16 @@ CLEAN_TIME=${CLEAN_TIME:-06:00:00}
 # 2026-10-31 (Emily: release): the v2 production setting -- final cleaning + large-transient model + burst step (4-ms window),
 # validated by the production pilot and the verification round (neuropixels/spikesorting/RESORT_V2_CHECKS.md)
 CLEAN_OPTS=${CLEAN_OPTS:---find detect --patch-ms 0.13 --second-contact-ms 0.5 3 --marker-pass --low-rule 5 0.6 3 --large-rule 30 8 3 --large-model lowrank --burst-pass 12 4 4 --burst-pad-ms 4}
+REBUILD_FROM=${REBUILD_FROM:-}; TAR_TAG=${TAR_TAG:-v2}
 for s in "$@"; do
   if [ -d "$TODO/$s" ] || [ -d "$DONE/$s" ]; then echo "  $s: cleaned copy exists"; continue; fi
   [ -d "$SRC/$s" ] || { echo "  $s: raw folder missing in $SRC -- SKIPPED"; continue; }
+  if [ -n "$REBUILD_FROM" ]; then   # v3: rebuild = raw + the v2 diff (numpy only; peak 7.9 GB in the 2026-11-12 rebuilds)
+    [ -f "$REBUILD_FROM/$s/lick_clean/lick_clean_diff.npz" ] || { echo "  $s: $REBUILD_FROM/$s/lick_clean/lick_clean_diff.npz missing -- SKIPPED"; continue; }
+    while [ "$(squeue -u "$USER" -h -p "$CLEAN_PARTITION" -n lick_rebuild | wc -l)" -ge "$MAX_CLEAN" ]; do sleep 120; done
+    jid=$(sbatch --parsable -J lick_rebuild --partition="$CLEAN_PARTITION" --time="$CLEAN_TIME" -c 4 --mem=16G -o "$LOGS/lick_rebuild_%j.out" -e "$LOGS/lick_rebuild_%j.err" pipeline/run_py.slrm pipeline/lick_clean/rebuild_cleaned_copy.py --raw "$SRC/$s" --report "$REBUILD_FROM/$s/lick_clean" --out "$TODO") && JOBS+=("$jid") && echo "  $s: rebuild job $jid"
+    continue
+  fi
   [ -f "$LICKS/${s}_lick_onsets_imec.txt" ] || { echo "  $s: $LICKS/${s}_lick_onsets_imec.txt missing -- SKIPPED"; continue; }
   while [ "$(squeue -u "$USER" -h -p "$CLEAN_PARTITION" -n lick_clean | wc -l)" -ge "$MAX_CLEAN" ]; do sleep 120; done   # cleaning jobs only (sort steps share kempner_cpu)
   # memory from the session's lick count (~2.6 MB per transient for the snippets + ~4 GB): 6 GB for a sated day, ~23 GB
@@ -48,7 +58,7 @@ done
 own_running() { local j; for j in "${JOBS[@]}"; do squeue -h -j "$j" -t PD,CF,R,CG,S 2>/dev/null | grep -q . && return 0; done; return 1; }   # -t: a finished job stays listed for MinJobAge (10 min)
 while [ ${#JOBS[@]} -gt 0 ] && own_running; do sleep 300; done
 if ls -d "$TODO"/*.partial >/dev/null 2>&1; then
-  echo "[$(date)] a cleaning job did not finish (.partial folder left) -- NOT sorting. Check $LOGS/lick_clean_<job>.out / .err:"; ls --color=never "$TODO"; exit 1
+  echo "[$(date)] a cleaning / rebuild job did not finish (.partial folder left) -- NOT sorting. Check $LOGS/lick_clean_<job>.out / lick_rebuild_<job>.out / .err:"; ls --color=never "$TODO"; exit 1
 fi
 echo "[$(date)] cleaning done: $(ls --color=never "$TODO" | wc -l) session(s) to sort"
 
@@ -61,7 +71,7 @@ fi
 #    the AIND output (incl. unit_lick_check/) + its cleaning report
 pipeline/lick_clean/unit_check_batch.sh "$BASE" "$@"
 for s in "$@"; do
-  t="$TR/${s}_v2.tar"
+  t="$TR/${s}_${TAR_TAG}.tar"
   [ -f "$t" ] && { echo "  $s: $t exists"; continue; }
   [ -d "$OUT/${s}_output/spikesorted" ] || { echo "  $s: no finished sort in $OUT -- no tar"; continue; }
   cl="$DONE/$s"; [ -d "$cl/lick_clean" ] || cl="$TODO/$s"

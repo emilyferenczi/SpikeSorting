@@ -253,6 +253,7 @@ process preprocessing {
 		echo "[${task.tag}] =========================================="
 		if [ -f "${custom_script_path}" ]; then
 			cp "${custom_script_path}" capsule/code/run_capsule.py
+			cp "${projectDir}/np_adc_shift.py" capsule/code/np_adc_shift.py   # EF 2026-12-06: ADC table from the meta (--ef-phase-table)
 			echo "[${task.tag}] Successfully copied custom script"
 		else
 			echo "[${task.tag}] ERROR: Custom script not found at ${custom_script_path}"

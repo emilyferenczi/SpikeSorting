@@ -11,6 +11,9 @@ What is written (int16, same meta, sync channel untouched): copy = raw + round(i
 converted to bits (/ gain_to_uV) and advanced by the channel's ADC sampling offset (inter_sample_shift, Neuropixels
 multiplexing): the raw file holds channel c at true time n + shift_c (checked against SpikeInterface's phase_shift), so after
 the pipeline's phase_shift the injected spike lines up as the design says. Whole recording in 4-s chunks, one pass.
+The design's inter_sample_shift must equal the meta's own ADC table (../np_adc_shift.py: ~muxTbl, checked against ProbeTable),
+else it stops (EF 2026-12-06: every design up to v2 carried the reader's NP1.0 table, wrong on these NP2.0 probes; the sort
+then has to use the same table: EF_PHASE_TABLE). --allow-shift-mismatch only to rebuild a pre-v3 hybrid exactly.
 
 Outputs, in <out_parent>/<session>/ (a complete session folder: every other file copied unchanged):
   <session>_imec0/<...>.ap.bin / .meta   the hybrid recording
@@ -31,6 +34,9 @@ import time
 from pathlib import Path
 
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import np_adc_shift  # noqa: E402  (pipeline/np_adc_shift.py, numpy only)
 
 CHUNK_S = 4.0
 
@@ -104,6 +110,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("session_dir"); ap.add_argument("out_parent"); ap.add_argument("design")
     ap.add_argument("--verify", type=int, default=40, help="chunks (0.5 s) re-read after writing: copy - raw == round(injection)")
+    ap.add_argument("--allow-shift-mismatch", action="store_true",
+                    help="accept a design whose inter_sample_shift differs from the meta's ADC table (only to rebuild a pre-v3 hybrid)")
     a = ap.parse_args()
     src = Path(a.session_dir).resolve(); ses = src.name; final = Path(a.out_parent).resolve() / ses; dst = final.with_name(ses + ".partial")
     G, units = load_design(a.design)
@@ -113,6 +121,11 @@ def main():
     fs = float(M["imSampRate"]); nsv = int(M["nSavedChans"]); nch = nsv - 1
     if abs(fs - G["fs"]) > 1e-3 or len(G["gain_uv"]) != nch:
         sys.exit(f"design does not match the recording: fs {fs} vs {G['fs']}, channels {nch} vs {len(G['gain_uv'])}")
+    chk = np_adc_shift.compare(G["shift"], [f"imec0.ap#AP{i}" for i in range(nch)], apf.with_suffix(".meta"))
+    log(f"design inter_sample_shift vs the meta's ADC table ({chk['source']}, {chk['part_number']}): max diff {chk['max_abs_diff']:.4f} samples")
+    if not chk["ok"] and not a.allow_shift_mismatch:
+        sys.exit("the design's inter_sample_shift is not the meta's ADC table (rebuild the design with np_adc_shift, or "
+                 "--allow-shift-mismatch to rebuild a pre-v3 hybrid)")
     X = np.memmap(apf, dtype=np.int16, mode="r").reshape(-1, nsv); n = X.shape[0]
     if final.exists():
         sys.exit(f"output folder exists, not overwriting: {final}")
@@ -162,6 +175,7 @@ def main():
     (hd / "hybrid_params.json").write_text(json.dumps(dict(
         session=ses, source=str(src), design=str(Path(a.design).resolve()), n_units=K, n_spikes=int(nspk), n_samples=int(n), fs=fs,
         rule="copy = raw + round(injection) on the AP channels; sync channel copied; template advanced by inter_sample_shift",
+        shift_vs_meta=chk,
         verification=ver, code_version=code_version(), minutes=(time.time() - t0) / 60, date=time.strftime("%Y-%m-%d %H:%M")), indent=1))
     if not ver["ok"]:
         sys.exit(f"VERIFICATION FAILED -- left as {dst}")

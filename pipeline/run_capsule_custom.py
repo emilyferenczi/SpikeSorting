@@ -162,6 +162,13 @@ parser.add_argument(
     "--destripe-strict", action="store_true",
     help="Stop with an error when destripe fails, instead of falling back to CMR.",
 )
+parser.add_argument(
+    "--ef-phase-table", action="store_true",
+    help="EF 2026-12-06: phase_shift with the ADC table from the recording's own SpikeGLX meta (~muxTbl, checked against "
+    "ProbeTable; np_adc_shift.py) instead of the reader's table. SpikeInterface 0.101.2 gives NP2003 / NP2013 probes the NP1.0 "
+    "table (probe_type is the string '2003', the reader matches only the integers 21 / 24). The table is passed explicitly, so "
+    "it is stored in the preprocessed json and every later reload (sorting, postprocessing, preprocessed_view) uses it.",
+)
 
 
 # ============================================================================
@@ -596,6 +603,7 @@ if __name__ == "__main__":
     DESTRIPE_FLOAT32 = args.destripe_float32
     DESTRIPE_PAD_TO_GROUP = args.destripe_pad_to_group
     DESTRIPE_STRICT = args.destripe_strict
+    EF_PHASE_TABLE = args.ef_phase_table
     FILTER_TYPE = args.filter_type or args.static_filter_type
     BANDPASS_FREQ_MIN = args.bandpass_freq_min
     BANDPASS_FREQ_MAX = args.bandpass_freq_max
@@ -663,7 +671,7 @@ if __name__ == "__main__":
     preprocessing_params = processing_params["preprocessing"]
     preprocessing_params["denoising_strategy"] = DENOISING_STRATEGY
     preprocessing_params["ef_fixes"] = dict(destripe_float32=DESTRIPE_FLOAT32, destripe_pad_to_group=DESTRIPE_PAD_TO_GROUP,
-                                            destripe_strict=DESTRIPE_STRICT)
+                                            destripe_strict=DESTRIPE_STRICT, phase_table_from_meta=EF_PHASE_TABLE)
     preprocessing_params["remove_out_channels"] = REMOVE_OUT_CHANNELS
     preprocessing_params["remove_bad_channels"] = REMOVE_BAD_CHANNELS
     preprocessing_params["max_bad_channel_fraction"] = MAX_BAD_CHANNEL_FRACTION
@@ -794,7 +802,21 @@ if __name__ == "__main__":
                 vizualization_file_is_json_serializable = False
             # maybe a recording is from a different source and it doesn't need to be phase shifted
             if "inter_sample_shift" in recording.get_property_keys():
-                recording_ps_full = spre.phase_shift(recording, **preprocessing_params["phase_shift"])
+                phase_shift_kwargs = dict(preprocessing_params["phase_shift"])
+                if EF_PHASE_TABLE:   # EF 2026-12-06: the meta's own ADC table (np_adc_shift.py), stored explicitly in the json
+                    import np_adc_shift
+                    meta_file = np_adc_shift.find_ap_meta(recording, data_folder)
+                    table = np_adc_shift.adc_table(meta_file)
+                    phase_shift_kwargs["inter_sample_shift"] = np_adc_shift.inter_sample_shift(recording, meta_file).tolist()
+                    reader = np_adc_shift.compare(recording.get_property("inter_sample_shift"), recording.get_channel_ids(), meta_file)
+                    msg = (f"EF phase table: {table['source']} ({table['part_number']}, {table['n_slots']} slots, "
+                           f"{table['n_cycles']} cycles; meta {meta_file.name}); the reader's table differed by up to "
+                           f"{reader['max_abs_diff']:.4f} samples")
+                    print(f"\t[custom] {msg}"); preprocessing_notes += f"\n- {msg}"
+                    preprocessing_params["ef_fixes"]["phase_table"] = dict(source=table["source"], part_number=table["part_number"],
+                                                                           n_cycles=table["n_cycles"], meta=meta_file.name,
+                                                                           reader_max_abs_diff=reader["max_abs_diff"])
+                recording_ps_full = spre.phase_shift(recording, **phase_shift_kwargs)
                 preprocessing_vizualization_data[recording_name]["timeseries"]["full"].update(
                     dict(phase_shift=recording_ps_full.to_dict(relative_to=data_folder, recursive=True))
                 )

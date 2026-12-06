@@ -94,6 +94,48 @@ Deployed 2026-12-05 (Emily: "Ok to deploy the zero template fix"): pushed (1ef49
 running at the time), snapshot in gpe-neuropixels refreshed to a6478b7. The first sort after it is the field test: in its job log
 any failed visualization attempt should now be followed by normal templates (session QC summary: zero templates stay red).
 
+## NP2.0 phase-shift table from the meta (`EF_PHASE_TABLE`; branch `ef-phase-table`, 2026-12-06, NOT deployed)
+
+Every sort up to v2 (and v1) used the NP1.0 ADC table in the phase-shift step (12 channels per ADC, 13 cycles: shift =
+((c // 2) % 12) / 13 samples) on our NP2.0 probes (NP2003 / NP2013 / NP2014: 16 channels per ADC, 16 cycles, ((c % 32) // 2) / 16):
+SpikeInterface 0.101.2 recognises NP2.0 only from probe_type 21 / 24 given as integers, and probeinterface 0.2.24 annotates the
+strings "2003" / "2013", silently. Measured 2026-12-06 in gpe-neuropixels (`neuropixels/spikesorting/phaseShiftCheckQC.py`,
+RESORT_V2_CHECKS.md): small (noise -0.5 to -1 % in tissue, unit amplitudes < 1 %), the same in every sort. Emily 2026-12-06: "We
+will need to resort all 77". Fixed upstream in SpikeInterface PR #4184 (2025-10-24), not in the 0.101.2 container.
+- `pipeline/np_adc_shift.py` (new, numpy only): the ONE definition of the table -- the recording's own SpikeGLX meta (`~muxTbl`,
+  the hardware's ADC order), which must equal the vendor's ProbeTable 1.8 table for the probe's part number (copies of
+  `mux_np1000` / `mux_np2000` inside; an unknown part number or a differing table is an error, never a fallback). Also: the meta
+  finder for a loaded recording, `phase_shift(rec)` with the table passed explicitly, the table a given sort used (`sort_shift`:
+  explicit in the json from v3 on, None = the reader's NP1.0 table up to v2), and two checks:
+  `--precheck <session folders> --profile <p>` before a round is submitted (every meta's table known and = ProbeTable; the profile
+  sets EF_PHASE_TABLE=true; `--reader` also reports the reader's own table vs the meta -- in the container that is the 0.75-sample
+  difference) and `--check-json <preprocessed json> --meta <meta>` after each sort (every PhaseShiftRecording node stores the
+  meta's table explicitly; None = fail). The analysis computer imports the same file (gpe-neuropixels
+  `neuropixels/spikesorting/np_adc_shift_local.py`).
+- `pipeline/run_capsule_custom.py`: `--ef-phase-table` -> the phase shift gets `inter_sample_shift` = the meta's table for the
+  recording's channels, passed explicitly, so it is stored in the preprocessed json and every later reload (sorting,
+  postprocessing, preprocessed_view) uses it; the job log and `processing.json` notes say which table and how far the reader's was
+  (`preprocessing.ef_fixes.phase_table`). `pipeline/main_slurm.nf` copies `np_adc_shift.py` next to the custom capsule.
+- Launcher knob `EF_PHASE_TABLE` (default false; `spike_sort.slrm`, `shun_spikesort_pipeline.sh`); profiles `emily_v3` /
+  `emily_v3pilot` (= emily_v2 + EF_PHASE_TABLE, own scratch folders). Without the knob a run is unchanged (v2 profiles, the
+  standing zero-template re-sorts).
+- `pipeline/hybrid/make_hybrid.py`: stops when the design's inter_sample_shift is not the meta's table (every pre-v3 design carried
+  the NP1.0 table; `--allow-shift-mismatch` only to rebuild one exactly).
+- `pipeline/lick_clean/rebuild_cleaned_copy.py` (moved from gpe-neuropixels `unit_tracking/concat_sort/rebuildCleanedCopy.py`, +
+  `--report`, `.partial` until checked) and `resort_batch.sh` `REBUILD_FROM=` / `TAR_TAG=`: the v3 round rebuilds each cleaned copy
+  = raw + the v2 `lick_clean_diff.npz` (exact; the cleaning comes before the phase shift, so it stays valid) instead of cleaning
+  again.
+Checked on the iMac 2026-12-06: the meta table = ProbeTable mux_np2000 = ((c % 32) // 2) / 16 on all 78 recordings of the round
+(NP2013 x 54, NP2014 x 21, NP2003 x 3; `--precheck`, profile emily_v3 passes, emily_v2 fails as it should); the meta finder +
+explicit table on a real v2 recording chain (20261106_EF407_g0's preprocessed json: FrameSlice -> SelectSegment -> SpikeGLX), the
+table stored in the json; `--check-json`: the v2 json fails (None, 4 nodes), a json with the meta table passes, one with the NP1.0
+table given explicitly fails (0.75); `sort_shift` of the v2 json = the v2 zarr's stored property exactly; the iMac reader
+(SpikeInterface 0.102.3) gives the same NP1.0 table; the existing hybrid designs fail make_hybrid's new check (0.75);
+rebuild_cleaned_copy.py on a synthetic session (all checks, report copied, refuses to overwrite). Not checked: a run in the
+container (SpikeInterface 0.101.2 + probeinterface 0.2.24) -- the pilot's job log, processing.json and `--check-json` are that check.
+Deploy (merge into ef-fixes, push, `git pull` on Kempner, snapshot refresh) waits for Emily's OK with the v3 round plan
+(gpe-neuropixels `neuropixels/spikesorting/RESORT_V3_PLAN.md`).
+
 ## Running the test re-sort on Kempner (20260805_EF405_g0)
 
 The launcher has an `EF_FIXES` knob (default `false`), and `pipeline/user_profiles.conf` has a profile `emily_eftest`:
