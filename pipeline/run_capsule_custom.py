@@ -169,6 +169,13 @@ parser.add_argument(
     "table (probe_type is the string '2003', the reader matches only the integers 21 / 24). The table is passed explicitly, so "
     "it is stored in the preprocessed json and every later reload (sorting, postprocessing, preprocessed_view) uses it.",
 )
+parser.add_argument(
+    "--ef-silence-periods", action="store_true",
+    help="EF 2026-12-06: if the session folder holds ef_silence_periods.csv (start_sample, end_sample: 0-based AP samples of the raw "
+    "file, end exclusive), the processed recording is set to 0 there (SpikeInterface silence_periods, mode zeros) before it is "
+    "saved for the sorter. For recordings with imec samples lost between sync pulses (EF410 20261205; Emily: 'for day 3: leave "
+    "out the affected stretches'). Sessions without the file are unchanged.",
+)
 
 
 # ============================================================================
@@ -272,6 +279,37 @@ def get_channel_ids_from_names(recording, channel_names: List[str]) -> np.ndarra
             print(f"\t[custom] Warning: Invalid channel ID '{name}' - only numeric indices are supported (e.g., '0', '5', '127')")
     
     return np.array(matched_ids)
+
+
+def ef_silence_periods(recording_processed, recording_input, data_folder: Path):
+    """EF 2026-12-06: zeros over the stretches listed in <session folder>/ef_silence_periods.csv (start_sample, end_sample:
+    0-based AP samples of the raw file, end exclusive), shifted into the processed recording's frames (minus the start frame of
+    the input's frame slice) and clipped; returns (recording, note). No file -> unchanged."""
+    import pandas as pd
+    import np_adc_shift
+    meta = np_adc_shift.find_ap_meta(recording_input, data_folder); f = meta.parents[1] / "ef_silence_periods.csv"
+    if not f.exists():
+        f = meta.parent / "ef_silence_periods.csv"
+    if not f.exists():
+        return recording_processed, "EF silence periods: no ef_silence_periods.csv for this session -- nothing silenced"
+    P = pd.read_csv(f); offset, stack, seen = 0, [recording_input], set()
+    while stack:                                       # start frame of the input's frame slice (t-start / excluded seconds)
+        r = stack.pop()
+        if id(r) in seen:
+            continue
+        seen.add(id(r)); k = getattr(r, "_kwargs", {})
+        if type(r).__name__ == "FrameSliceRecording":
+            offset += int(k.get("start_frame") or 0)
+        for key in ("recording", "parent_recording"):
+            if hasattr(k.get(key), "get_traces"):
+                stack.append(k[key])
+    n = recording_processed.get_num_frames(0)
+    per = [(max(int(a) - offset, 0), min(int(b) - offset, n)) for a, b in zip(P.start_sample, P.end_sample)]
+    per = [(a, b) for a, b in per if b > a]
+    fs = recording_processed.get_sampling_frequency()
+    rec = spre.silence_periods(recording_processed, list_periods=[per], mode="zeros") if per else recording_processed
+    return rec, (f"EF silence periods: {len(per)} stretches set to 0 ({sum(b - a for a, b in per) / fs:.1f} s; {f.name}, "
+                 f"frame offset {offset})")
 
 
 def detect_multi_shank_probe(recording, recording_dict: dict, data_folder: Path) -> Tuple[bool, Optional[int]]:
@@ -604,6 +642,7 @@ if __name__ == "__main__":
     DESTRIPE_PAD_TO_GROUP = args.destripe_pad_to_group
     DESTRIPE_STRICT = args.destripe_strict
     EF_PHASE_TABLE = args.ef_phase_table
+    EF_SILENCE_PERIODS = args.ef_silence_periods
     FILTER_TYPE = args.filter_type or args.static_filter_type
     BANDPASS_FREQ_MIN = args.bandpass_freq_min
     BANDPASS_FREQ_MAX = args.bandpass_freq_max
@@ -671,7 +710,8 @@ if __name__ == "__main__":
     preprocessing_params = processing_params["preprocessing"]
     preprocessing_params["denoising_strategy"] = DENOISING_STRATEGY
     preprocessing_params["ef_fixes"] = dict(destripe_float32=DESTRIPE_FLOAT32, destripe_pad_to_group=DESTRIPE_PAD_TO_GROUP,
-                                            destripe_strict=DESTRIPE_STRICT, phase_table_from_meta=EF_PHASE_TABLE)
+                                            destripe_strict=DESTRIPE_STRICT, phase_table_from_meta=EF_PHASE_TABLE,
+                                            silence_periods_file=EF_SILENCE_PERIODS)
     preprocessing_params["remove_out_channels"] = REMOVE_OUT_CHANNELS
     preprocessing_params["remove_bad_channels"] = REMOVE_BAD_CHANNELS
     preprocessing_params["max_bad_channel_fraction"] = MAX_BAD_CHANNEL_FRACTION
@@ -1034,6 +1074,11 @@ if __name__ == "__main__":
                     if DESTRIPE_FLOAT32 and np.dtype(recording_processed.get_dtype()) != np.dtype("int16"):
                         recording_processed = spre.astype(recording_processed, "int16", round=True)
                         print(f"\t[custom] EF fixes: rounded the processed recording back to int16")
+
+                    if EF_SILENCE_PERIODS:   # EF 2026-12-06: stretches to leave out (ef_silence_periods.csv in the session folder)
+                        recording_processed, msg = ef_silence_periods(recording_processed, recording, data_folder)
+                        print(f"\t[custom] {msg}"); preprocessing_notes += f"\n- {msg}"
+                        preprocessing_params["ef_fixes"]["silence_periods"] = msg
 
                     # save to binary to speed up downstream processing
                     recording_bin = recording_processed.save(folder=preprocessing_output_folder)

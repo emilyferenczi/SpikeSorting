@@ -134,6 +134,7 @@ export BAD_CHANNELS
 # BANDPASS_FREQ_MAX : Hz  (only used when BANDPASS_FILTER=true)
 # EF_FIXES          : true | false  (destripe on float32 + padding capped per shank + no silent CMR fallback; see EF_FIXES.md)
 # EF_PHASE_TABLE    : true | false  (phase shift with the meta's own ADC table, np_adc_shift.py; EF 2026-12-06, see EF_FIXES.md)
+# EF_SILENCE_PERIODS: true | false  (zeros over <session>/ef_silence_periods.csv stretches before the sort; EF 2026-12-06)
 DENOISING_METHOD="destripe"
 REMOVE_BAD_CHANNELS="false"
 BANDPASS_FILTER="true"
@@ -141,6 +142,7 @@ BANDPASS_FREQ_MIN="300"
 BANDPASS_FREQ_MAX="10000"
 EF_FIXES="false"
 EF_PHASE_TABLE="false"
+EF_SILENCE_PERIODS="false"
 
 # ================================
 # Build preprocessing args from knobs
@@ -161,6 +163,10 @@ fi
 
 if [ "$EF_PHASE_TABLE" = "true" ]; then
     PREPROCESSING_ARGS="${PREPROCESSING_ARGS} --ef-phase-table"
+fi
+
+if [ "$EF_SILENCE_PERIODS" = "true" ]; then
+    PREPROCESSING_ARGS="${PREPROCESSING_ARGS} --ef-silence-periods"
 fi
 
 # Append bad channels if provided (only when using custom preprocessing)

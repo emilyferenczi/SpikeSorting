@@ -136,6 +136,26 @@ container (SpikeInterface 0.101.2 + probeinterface 0.2.24) -- the pilot's job lo
 Deploy (merge into ef-fixes, push, `git pull` on Kempner, snapshot refresh) waits for Emily's OK with the v3 round plan
 (gpe-neuropixels `neuropixels/spikesorting/RESORT_V3_PLAN.md`).
 
+## Silenced stretches for recordings that lost imec samples (`EF_SILENCE_PERIODS`; branch `ef-phase-table`, 2026-12-06, NOT deployed)
+
+20261205_EF410_g0 (EF410 day 3) lost 59.1 s of imec samples in 368 short sync-pulse gaps (SpikeGLX 20250201 neither zero-fills
+nor logs missed samples; both came in 20250325): ~3,600 all-channel steps. Emily 2026-12-06: "for day 3: leave out the affected
+stretches" (gpe-neuropixels RESORT_V3_PLAN.md option B).
+- `pipeline/run_capsule_custom.py`: `--ef-silence-periods` -> if the session folder (the meta's parent or grandparent) holds
+  `ef_silence_periods.csv` (start_sample, end_sample: 0-based raw AP samples, end exclusive; written by gpe-neuropixels
+  `neuropixels/spikesorting/buildSilencePeriods.py` = the sync file's `params.sync.imecUncertain` +- 5 ms), the processed
+  recording is set to 0 there (`spre.silence_periods(mode="zeros")`, intervals shifted by the FrameSlice start, clipped) before
+  the preprocessed binary is saved; the job log, the notes and `processing.json` (`preprocessing.ef_fixes.silence_periods`) give
+  the number of stretches and their total. No file = unchanged.
+- Launcher knob `EF_SILENCE_PERIODS` (default false; `spike_sort.slrm`, `shun_spikesort_pipeline.sh`), on in `emily_v3` /
+  `emily_v3pilot`.
+- `pipeline/lick_clean/lick_clean_raw.py`: `imec_uncertain(sync_file)` (the one reader of the mask, 0-based [first, last];
+  empty without one) and `lick_samples` drops NIDAQ licks that map into it (no reliable imec sample). Without a mask the output
+  is identical (20261204_EF410_g0: 2,878 onsets, same md5 as its existing onset file).
+Checked on the iMac 2026-12-06 (SpikeInterface 0.102.3; silence_periods' exclusive end also checked in 0.101.2): zeros exactly in
+the listed samples with a FrameSlice offset, unchanged elsewhere, kept through the json round trip; no file -> unchanged. Not
+checked: a container run (the day-3 sort's job log, processing.json and the P5 checks).
+
 ## Running the test re-sort on Kempner (20260805_EF405_g0)
 
 The launcher has an `EF_FIXES` knob (default `false`), and `pipeline/user_profiles.conf` has a profile `emily_eftest`:

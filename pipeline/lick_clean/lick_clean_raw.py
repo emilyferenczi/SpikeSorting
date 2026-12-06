@@ -85,8 +85,39 @@ def block_rule(M):
     return f"shank x depth above / below {SPLIT_UM:g} um" if n_shanks > 1 else f"depth runs, gaps > {BLOCK_GAP_UM:g} um (single shank)"
 
 
-def lick_samples(sync_file, n_ap):
-    """lick onsets (NIDAQ lick line rising edges) as Imec AP sample indices"""
+def imec_uncertain(sync_file):
+    """params.sync.imecUncertain of a sync file whose clock was rebuilt after imec samples were lost between sync pulses
+    (gpe-neuropixels pairImecNIPulses.m / rebuildSyncClockIndexPaired.m, 2026-12-06: n x 2 [first last] 1-based imec samples
+    whose timeImec may be late by up to the gap's loss), returned as 0-based [first, last] rows (int64, n x 2); empty (0 x 2)
+    for every other sync file. An NI event mapped into one of these intervals has no reliable imec sample."""
+    try:
+        import scipy.io as sio
+        m = sio.loadmat(sync_file, variable_names=["params"], squeeze_me=True, struct_as_record=False)
+        P = m.get("params"); U = getattr(getattr(P, "sync", None), "imecUncertain", None) if P is not None else None
+    except NotImplementedError:                                  # MATLAB v7.3
+        import h5py
+        with h5py.File(sync_file, "r") as f:
+            U = np.asarray(f["params"]["sync"]["imecUncertain"][()]).T if "params" in f and "sync" in f["params"] and \
+                "imecUncertain" in f["params"]["sync"] else None
+    if U is None or np.size(U) == 0:
+        return np.zeros((0, 2), np.int64)
+    return np.atleast_2d(np.asarray(U, float)).astype(np.int64).reshape(-1, 2) - 1
+
+
+def in_intervals(idx, U):
+    """True where a 0-based sample index lies inside any [first, last] row of U (0-based, inclusive, sorted)"""
+    idx = np.asarray(idx); out = np.zeros(idx.shape, bool)
+    if len(U) == 0 or idx.size == 0:
+        return out
+    k = np.searchsorted(U[:, 0], idx, side="right") - 1; ok = k >= 0
+    out[ok] = idx[ok] <= U[k[ok], 1]
+    return out
+
+
+def lick_samples(sync_file, n_ap, return_dropped=False):
+    """lick onsets (NIDAQ lick line rising edges) as Imec AP sample indices. Licks that map into the sync file's
+    params.sync.imecUncertain intervals (imec samples lost between sync pulses; only sessions whose clock was rebuilt, 2026-12-06)
+    are dropped -- their imec sample is not known; every other session is unchanged. return_dropped: also the dropped samples."""
     try:
         import scipy.io as sio
         m = sio.loadmat(sync_file, variable_names=["lick", "timeNI", "timeImec"], squeeze_me=True)
@@ -96,7 +127,11 @@ def lick_samples(sync_file, n_ap):
         f = h5py.File(sync_file, "r"); lick, tNI, tIm = (np.asarray(f[k][()]).ravel() for k in ("lick", "timeNI", "timeImec"))
     lick = np.asarray(lick).astype(np.int8).ravel(); tNI = np.asarray(tNI).ravel(); tIm = np.asarray(tIm).ravel()
     on = np.searchsorted(tIm, tNI[np.flatnonzero(np.diff(lick) == 1) + 1])
-    return on[(on > 0) & (on < min(len(tIm), n_ap) - 1)]
+    on = on[(on > 0) & (on < min(len(tIm), n_ap) - 1)]
+    U = imec_uncertain(sync_file); bad = in_intervals(on, U)
+    if bad.any():
+        log(f"{int(bad.sum())} of {len(on)} licks fall inside the {len(U)} imec-uncertain intervals (params.sync.imecUncertain) -- dropped")
+    return (on[~bad], on[bad]) if return_dropped else on[~bad]
 
 
 def snippets(X, centers, pre, post, margin, nch, sos):
