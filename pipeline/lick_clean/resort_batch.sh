@@ -10,7 +10,7 @@
 # Inputs: raw session folders in $RESORT_SRC (default <netscratch>/eferenczi/spikesorting/aind_input), lick onsets
 # <base>/lick_inputs/<session>_lick_onsets_imec.txt (from the server's sync files; extractLickContacts.py in gpe-neuropixels).
 # Outputs: <base>/aind_output_fordownload/<session>_output, tars in <base>/transfer/<session>_<TAR_TAG>.tar (TAR_TAG default v2)
-# Rebuild mode (v3 re-sort, prepared 2026-12-06, not approved): REBUILD_FROM=<dir> -- step 1 rebuilds each cleaned copy from its raw
+# Rebuild mode (v3 re-sort, prepared + approved 2026-12-06): REBUILD_FROM=<dir> -- step 1 rebuilds each cleaned copy from its raw
 # folder + <dir>/<session>/lick_clean/ (the v2 cleaning report, lick_clean_diff.npz inside; rebuild_cleaned_copy.py, exact) instead
 # of cleaning again; no lick-onset file needed. e.g. REBUILD_FROM=<base>/v2_reports TAR_TAG=v3 resort_batch.sh emily_v3 <session> ...
 set -uo pipefail
