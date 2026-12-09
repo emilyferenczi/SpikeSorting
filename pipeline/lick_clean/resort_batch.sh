@@ -5,7 +5,8 @@
 # the cleaned copies with the launcher (EF fixes via the profile), then tar each output with its cleaning report for transfer.
 # Safe to re-run (e.g. after a login-node restart): existing cleaned copies are not redone, sessions already sorted are
 # skipped by the launcher, existing tars are kept. Refuses to sort while a cleaning job is unfinished or failed.
-# Run from the SpikeSortingEF folder inside /usr/bin/tmux:
+# Run from the SpikeSortingEF folder inside /usr/bin/tmux, or as a 1-core kempner_cpu job (the v3 round: gpe-neuropixels
+# runResortV3Round.sh submits it with sbatch --wrap, so a login-node restart does not end a batch):
 #   pipeline/lick_clean/resort_batch.sh emily_v2 <session> [<session> ...]
 # Inputs: raw session folders in $RESORT_SRC (default <netscratch>/eferenczi/spikesorting/aind_input), lick onsets
 # <base>/lick_inputs/<session>_lick_onsets_imec.txt (from the server's sync files; extractLickContacts.py in gpe-neuropixels).

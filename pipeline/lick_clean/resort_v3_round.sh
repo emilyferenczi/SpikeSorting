@@ -1,4 +1,6 @@
 #!/bin/bash
+# SUPERSEDED 2026-12-08 (not run): the round runs from the iMac driver gpe-neuropixels neuropixels/spikesorting/runResortV3Round.sh
+# (+ resortV3RoundKempner.sh; Emily 2026-12-08: CPU split, a detached driver on the iMac). Kept for its history only.
 # Re-sort v3 full round driver (prepared 2026-12-06, NOT run: the round is on hold until Emily has seen the lab netscratch quota,
 # 43.5 of 50 TiB on 2026-12-06 19:20, shared by the whole lab; she had approved "Yes, start if all pass" before that was known).
 # Sequential batches of <= 8 sessions through pipeline/lick_clean/resort_batch.sh, profile emily_v3 (all-GPU, phase table,

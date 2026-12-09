@@ -151,7 +151,8 @@ stretches" (gpe-neuropixels RESORT_V3_PLAN.md option B).
   `emily_v3pilot`.
 - Launcher knob `EF_ALL_GPU` (default false; exported by `spike_sort.slrm`, read by `nextflow_slurm.config`): every nextflow
   step on `kempner` with one GPU, as every round before 2026-11-25 (Emily 2026-12-06 for v3: "all-GPU is fine (like previous
-  rounds?)"; 60+ session re-sorts only). On in `emily_v3` / `emily_v3pilot`; the controller job stays on kempner_cpu (1 core).
+  rounds?)"; 60+ session re-sorts only). On in `emily_v3pilot` (the cancelled all-GPU pilot); off in `emily_v3` since 2026-12-08
+  (Emily approved the full round on the CPU split: "Ok to all the above"); the controller job stays on kempner_cpu (1 core).
   Off in `emily_v3pilot_split` (2026-12-07, Emily: "Switch pilot to CPU split": the all-GPU pilot queued for hours behind ~300
   pending jobs on `kempner`; same settings otherwise, own folders); all-GPU vs split for the full round is decided after the pilot.
   With it, the retry-scaled core counts of visualization / nwb_ecephys stop at 16 (kempner's limit per GPU). Checked on Kempner
