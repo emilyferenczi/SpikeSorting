@@ -8,7 +8,8 @@ session is rebuilt from its raw copy + the lick_clean report the v2 sort's tar b
 step look for it, as in a fresh cleaning); its lick_clean_diff.npz is the diff unless --diff is given.
 Checks: diff session = the raw folder's name, diff json ok, diff sample count = raw frames, diff channels = neural channels;
 output size = raw size; 20 runs re-read from the written file = raw + diff; sync channel untouched there; the copy differs from
-raw inside the first run. Writes <out>/<session>.partial/ (imec0 ap.bin + ap.meta copied from raw, lick_clean/ with --report,
+raw inside the first run -- or, for a copy v2 left uncleaned (diff json cleaned = false, empty diff; 2026-12-16), equals raw
+(equals_raw_uncleaned: 0 runs, 0 changed samples, 20 spread 1-s windows). Writes <out>/<session>.partial/ (imec0 ap.bin + ap.meta copied from raw, lick_clean/ with --report,
 rebuild_check.json), renamed to <out>/<session> only when every check passed (resort_batch.sh refuses to sort while a .partial
 folder is left).
 usage: python rebuild_cleaned_copy.py --raw <raw session dir> --out <parent dir> (--report <lick_clean dir> | --diff <npz>)
@@ -43,6 +44,9 @@ def main():
     meta = dict(line.strip().split("=", 1) for line in open(apr.with_suffix(".meta")) if "=" in line); nsv = int(meta["nSavedChans"])
     X = np.memmap(apr, dtype=np.int16, mode="r").reshape(-1, nsv); n = len(X)
     D = dict(np.load(diff)); J = json.loads(diff.with_suffix(".json").read_text())
+    # an uncleaned v2 copy (fewer than 13 transients -> "copy left uncleaned": 1113 EF407 Rest g1 / Anesthesia g0, 2026-11-18) has an
+    # empty diff: its rebuilt copy must EQUAL raw, so "differs from raw" does not apply to it (2026-12-16: b05 stopped on that check)
+    uncleaned = J.get("cleaned") is False
     chk = dict(diff_session=str(D["session"]) == ses, diff_json_ok=bool(J["ok"]), diff_n_samples=int(D["n_samples"]) == n,
                diff_n_channels=int(D["n_channels"]) == nsv - 1)
     if not all(chk.values()):
@@ -63,7 +67,11 @@ def main():
         ok &= bool(np.array_equal(np.asarray(Y[s0:s1]), cleaned_window(X, D, s0, s1)))
         ok &= bool(np.array_equal(np.asarray(Y[s0:s1, nsv - 1]), np.asarray(X[s0:s1, nsv - 1])))
     chk.update(size_equal=apc.stat().st_size == apr.stat().st_size, runs_reread_equal_raw_plus_diff=ok,
-               differs_from_raw_somewhere=bool(len(st) and not np.array_equal(np.asarray(Y[st[0]:en[0]]), np.asarray(X[st[0]:en[0]]))),
+               differs_from_raw_somewhere=None if uncleaned else
+               bool(len(st) and not np.array_equal(np.asarray(Y[st[0]:en[0]]), np.asarray(X[st[0]:en[0]]))),
+               equals_raw_uncleaned=(len(st) == 0 and int(J["changed_samples"]) == 0 and all(
+                   np.array_equal(np.asarray(Y[c:c + 30000]), np.asarray(X[c:c + 30000]))
+                   for c in np.linspace(0, max(n - 30000, 0), 20).astype(int))) if uncleaned else None,
                report_copied=(part / "lick_clean" / "lick_clean_fit.npz").exists() if a.report else None)
     rep = dict(session=ses, raw=str(apr), diff=str(diff), report=a.report, out=str(final / apc.relative_to(part)),
                ok=all(v for v in chk.values() if v is not None), checks=chk, seconds=round(time.time() - t0))

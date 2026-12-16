@@ -124,7 +124,11 @@ will need to resort all 77". Fixed upstream in SpikeInterface PR #4184 (2025-10-
 - `pipeline/lick_clean/rebuild_cleaned_copy.py` (moved from gpe-neuropixels `unit_tracking/concat_sort/rebuildCleanedCopy.py`, +
   `--report`, `.partial` until checked) and `resort_batch.sh` `REBUILD_FROM=` / `TAR_TAG=`: the v3 round rebuilds each cleaned copy
   = raw + the v2 `lick_clean_diff.npz` (exact; the cleaning comes before the phase shift, so it stays valid) instead of cleaning
-  again.
+  again. An uncleaned v2 copy (diff json `cleaned` false: "fewer than 13 transients found: copy left uncleaned", 20261113_EF407
+  Anesthesia g0 / Rest g1, the only 2 of the round's 74) has an empty diff, so "differs from raw somewhere" does not apply to it;
+  its check is `equals_raw_uncleaned` instead (0 runs, 0 changed samples, 20 spread 1-s windows = raw). Since 2026-12-16: v3 batch
+  b05 stopped on that check twice (Emily 2026-12-16: "yes fix the check and committ/push it"); tested on a synthetic session (the
+  old code gives b05's check dict, the new one passes with copy = raw byte for byte; a cleaned session's copy unchanged).
 Checked on the iMac 2026-12-06: the meta table = ProbeTable mux_np2000 = ((c % 32) // 2) / 16 on all 78 recordings of the round
 (NP2013 x 54, NP2014 x 21, NP2003 x 3; `--precheck`, profile emily_v3 passes, emily_v2 fails as it should); the meta finder +
 explicit table on a real v2 recording chain (20261106_EF407_g0's preprocessed json: FrameSlice -> SelectSegment -> SpikeGLX), the
