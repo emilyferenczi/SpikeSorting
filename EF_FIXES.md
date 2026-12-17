@@ -170,6 +170,25 @@ Checked on the iMac 2026-12-06 (SpikeInterface 0.102.3; silence_periods' exclusi
 the listed samples with a FrameSlice offset, unchanged elsewhere, kept through the json round trip; no file -> unchanged. Not
 checked: a container run (the day-3 sort's job log, processing.json and the P5 checks).
 
+## Burst pass without licks (`--burst-without-licks`; 2026-12-17)
+
+The two v3 sessions without licks (20261113_EF407_Anesthesia_g0 and _g1 = the server's Rest_g1) were never cleaned: with no lick
+markers the detector finds no transient, the "fewer than --min-transients" branch leaves the copy uncleaned and returns before the
+burst pass. Their probe-wide bursts are an artifact (gpe-neuropixels `neuropixels/spikesorting/burstOriginQC.py`) and were sorted as
+spikes. Emily 2026-12-17: "no lick sessions: option a" -- the same burst pass as every task session.
+- `pipeline/lick_clean/lick_clean_raw.py`: `--burst-without-licks` (opt-in, needs `--burst-pass`): in that branch, the burst pass
+  alone on the copy (= raw), no lick-contact model, no patch (`burst_pass_only`: main()'s burst step line for line, kept as a copy
+  so the round's other sessions run unchanged code). Report: `lick_clean_params.json` cleaned true, burst_only true, n_licks 0,
+  patch_samples 0; `lick_clean_fit.npz` starts empty + burst_start / burst_end / burst_blocks, which `lick_clean_diff.py` checks
+  (every changed sample inside a burst); the scan as usual. Without the flag nothing changes (the diff only adds lines; resort_batch.sh's
+  default CLEAN_OPTS and the v3 round driver do not pass it).
+- `pipeline/user_profiles.conf`: `emily_v3nolick` = emily_v3's settings, own folders (`spikesorting_v3_nolick`), so the 2-session job
+  never touches the round's todo/ / todo_hold/ / work_dir/ / transfer/.
+Checked on the iMac 2026-12-17 on 0-120 s of 20261113_EF407_Anesthesia_g0 (raw on the server, production CLEAN_OPTS, empty lick
+file): without the flag the copy = raw byte for byte ("copy left uncleaned", as before); with it 68 bursts (1.05 s, median 8.4 ms),
+31,292 changed samples, 0 outside the bursts, sync channel untouched, lick_clean_diff.py all_changes_in_windows / rebuild_exact /
+no_clipping true (same_size false only because the test copy is the 120-s window).
+
 ## Running the test re-sort on Kempner (20260805_EF405_g0)
 
 The launcher has an `EF_FIXES` knob (default `false`), and `pipeline/user_profiles.conf` has a profile `emily_eftest`:

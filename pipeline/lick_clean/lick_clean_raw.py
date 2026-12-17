@@ -479,6 +479,65 @@ def trace_report(X, Z, centres, fs, nch, blocks, T, uv, rep, ses):
         log("trace data saved (lick_clean_traces.npz); figure drawn later -- no matplotlib here")
 
 
+def burst_pass_only(a, src, ses, dst, final, out_bin, nsv, nch, fs, blocks, uv, M, Xin, Xraw, markers, lick_src, ev, det_rep, det_x):
+    """--burst-without-licks (2026-12-17, Emily: "no lick sessions: option a"): a run without licks (20261113_EF407_Anesthesia_g0,
+    _g1 = Rest_g1) gets the same burst pass as every task session and nothing else -- no lick-contact model, no patch (in v2 the
+    "fewer than --min-transients" branch left these copies uncleaned, so the burst pass never ran on them). The burst step below is
+    main()'s, line for line, on the copy (= raw here): kept as a copy so the v3 round's other sessions run unchanged code. Writes
+    the usual report: lick_clean_params.json (cleaned true, burst_only true, n_licks 0) and lick_clean_fit.npz (starts empty +
+    burst_start / burst_end / burst_blocks), which lick_clean_diff.py checks (every changed sample inside a burst), then the scan."""
+    import lick_clean_scan
+    Eh, El, Bz = a.burst_pass; Y = np.memmap(out_bin, dtype=np.int16, mode="r+").reshape(-1, nsv)
+    goodB = lick_clean_scan.working_channels(Xin, nch, fs); ubB = np.unique(blocks); chB = [np.flatnonzero((blocks == b) & goodB) for b in ubB]
+    log(f"burst pass only (no lick-contact transients): block common modes of the copy ({int(goodB.sum())} working channels)")
+    cmB = lick_clean_scan.block_cm(Y, nch, blocks, ubB, goodB, fs); sigB = 1.4826 * np.median(np.abs(cmB), 0) + 1e-6
+    eB = np.sqrt(((cmB / sigB) ** 2).sum(1)); dB = np.diff(np.r_[0, (eB >= El).astype(np.int8), 0]); r0, r1 = np.flatnonzero(dB == 1), np.flatnonzero(dB == -1)
+    mx = np.maximum.reduceat(np.r_[eB, 0], np.column_stack([r0, r1]).ravel())[::2] if len(r0) else np.zeros(0)
+    keep = mx >= Eh; padB = int(round(a.burst_pad_ms * fs / 1000)); r0, r1 = np.maximum(r0[keep] - padB, 0), np.minimum(r1[keep] + padB, len(eB))
+    if len(r0):   # merge overlapping stretches
+        st_, en_ = [int(r0[0])], [int(r1[0])]
+        for u, v in zip(r0[1:], r1[1:]):
+            if u <= en_[-1]:
+                en_[-1] = max(en_[-1], int(v))
+            else:
+                st_.append(int(u)); en_.append(int(v))
+        r0, r1 = np.asarray(st_, np.int64), np.asarray(en_, np.int64)
+    bm = np.zeros(len(r0), np.uint16)
+    for i, (u, v) in enumerate(zip(r0, r1)):
+        hit = np.flatnonzero(np.abs(cmB[u:v] / sigB).max(0) >= Bz); nt = min(6, (v - u) // 4)
+        w = np.ones(v - u, np.float32)
+        if nt:
+            rr = 0.5 - 0.5 * np.cos(np.pi * np.arange(1, nt + 1) / (nt + 1)); w[:nt] = rr; w[-nt:] = rr[::-1]
+        for k in hit:
+            seg = Y[u:v, chB[k]].astype(np.float32) - (w * cmB[u:v, k])[:, None]
+            Y[u:v, chB[k]] = np.clip(np.round(seg), -32768, 32767).astype(np.int16); bm[i] |= np.uint16(1 << int(k))
+    Y.flush(); del Y, cmB, eB
+    burst_rep = dict(params=dict(E=Eh, E_lo=El, block_z=Bz, pad_ms=a.burst_pad_ms), n=int(len(r0)), total_ms=float((r1 - r0).sum() / fs * 1000),
+                     median_ms=float(np.median(r1 - r0) / fs * 1000) if len(r0) else None,
+                     per_block={int(b): int(((bm >> k) & 1).sum()) for k, b in enumerate(ubB)})
+    log(f"burst pass: {len(r0)} bursts ({burst_rep['total_ms'] / 1000:.1f} s in all), per block {burst_rep['per_block']}")
+    rep = dst / "lick_clean"; rep.mkdir(exist_ok=True)
+    summ = dict(session=ses, window_s=a.window, cleaned=True, burst_only=True, model=None, find=a.find, detection=det_rep,
+                n_detected=int(len(ev)), reason=f"fewer than {a.min_transients} lick-contact transients found: no lick-contact model, "
+                "burst pass only (--burst-without-licks)", patch_ms=a.patch_ms, patch_samples=0, patch_post_ms=a.patch_post_ms,
+                patch_post_samples=0, code_version=code_version(), n_large=0, residual_pass=None, burst_pass=burst_rep, n_cleaned_total=0,
+                patched_ms_total=0.0, n_licks=0, uv_per_bit=uv,
+                params=dict(highpass_hz=300, split_um=SPLIT_UM, block_rule=block_rule(M), n_blocks=int(len(np.unique(blocks))),
+                            source=str(src), licks_from=lick_src), date=time.strftime("%Y-%m-%d %H:%M"))
+    (rep / "lick_clean_params.json").write_text(json.dumps(summ, indent=1, default=float))
+    np.savez_compressed(rep / "lick_clean_fit.npz", starts=np.zeros(0, np.int64), starts_pass1=np.zeros(0, np.int64),
+                        starts_residual=np.zeros(0, np.int64), burst_start=r0, burst_end=r1, burst_blocks=bm, cleaned=True, burst_only=True,
+                        find=a.find, detected=ev, detect_z=det_x.get("z", np.array([])), detect_r=det_x.get("r", np.array([])), markers=markers)
+    if not a.no_scan:
+        try:
+            Z = np.memmap(out_bin, dtype=np.int16, mode="r").reshape(-1, nsv)
+            F = dict(np.load(rep / "lick_clean_fit.npz", allow_pickle=True)); lick_clean_scan.scan(Xraw, Z, F, fs, nch, blocks, uv, rep, ses, log=log)
+            lick_clean_scan.examples(Xraw, Z, dict(np.load(rep / "lick_clean_scan.npz", allow_pickle=True)), fs, nch, blocks, uv, rep, log=log)
+        except Exception as e:
+            log("scan skipped:", e)
+    dst.rename(final); log(f"burst pass only ({len(ev)} lick-contact transients found); done:", final)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("session_dir"); ap.add_argument("out_parent")
@@ -535,11 +594,17 @@ def main():
                          "subtracted from its working channels, cosine edges (no per-channel scaling: it removed spikes). Prototype on "
                          "EF384 Go-cue bursts (12 4 4): block RMS during bursts 1.6-1.7x -> 1.2-1.3x baseline, 80-uV spikes on them keep "
                          "100%% (median; worst 83-89%%)")
+    ap.add_argument("--burst-without-licks", action="store_true", help="with --burst-pass: when fewer than --min-transients "
+                    "lick-contact transients are found (a run without licks: rest / anesthesia), still run the burst pass on the copy "
+                    "-- no lick-contact model, no patch -- instead of leaving it uncleaned (2026-12-17, Emily: 'no lick sessions: option "
+                    "a'; 20261113_EF407_Anesthesia_g0 / _g1). Off: the copy is left uncleaned as before")
     ap.add_argument("--no-scan", action="store_true", help="skip the whole-recording scan (lick_clean_scan.py) at the end")
     ap.add_argument("--scan-only", action="store_true", help="for a session already cleaned: <session_dir> = the raw session folder, "
                     "<out_parent> = the CLEANED session folder; writes only lick_clean/lick_clean_scan.npz / .json")
     ap.add_argument("--examples-only", action="store_true", help="with --scan-only: only the example events from an existing scan")
     a = ap.parse_args()
+    if a.burst_without_licks and not a.burst_pass:
+        sys.exit("--burst-without-licks needs --burst-pass")
     if a.scan_only:
         import lick_clean_scan
         sys.argv = [sys.argv[0], a.session_dir, a.out_parent] + (["--examples"] if a.examples_only else []); lick_clean_scan.main(); return
@@ -601,6 +666,9 @@ def main():
         log("detection: " + ", ".join(f"{k} {v}" for k, v in det_rep.items() if k not in ("noise_uV_bits", "template_blocks")))
         if len(ev) < a.min_transients:   # too few to model: finish an UNCLEANED copy so the session is still sorted with the EF
             # fixes, and say so in the report (2026-10-27; minimum 20 -> 13 on 2026-11-01 so that every dataset is cleaned)
+            if a.burst_without_licks and a.burst_pass:   # 2026-12-17: the burst pass alone (opt-in; see burst_pass_only)
+                burst_pass_only(a, src, ses, dst, final, out_bin, nsv, nch, fs, blocks, uv, M, Xin, Xraw, trig, lick_src, ev, det_rep, det_x)
+                return
             rep = dst / "lick_clean"; rep.mkdir(exist_ok=True)
             (rep / "lick_clean_params.json").write_text(json.dumps(dict(
                 session=ses, window_s=a.window, cleaned=False, find=a.find, detection=det_rep, n_detected=int(len(ev)),
