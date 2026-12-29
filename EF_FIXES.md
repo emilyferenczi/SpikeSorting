@@ -163,6 +163,13 @@ stretches" (gpe-neuropixels RESORT_V3_PLAN.md option B).
   with nextflow 22.10.6: clusterOptions = kempner + 1 GPU only with EF_ALL_GPU=true (unset / false: kempner_cpu); a forced-retry
   run gave visualization 10 / 16 / 16 cores (false: 10 / 20 / 30). `nextflow config` cannot parse nextflow_slurm.config on its
   own (Unknown method `plus` on ConfigObject) -- the same before this change.
+- Knob `EF_KS_EXCLUDE_NODES` (2026-12-29; default empty; exported by `spike_sort.slrm` from the environment of the job that runs
+  the launcher, read by `nextflow_slurm.config`): Slurm `--exclude=<nodes>` appended to the clusterOptions of
+  `spikesort_kilosort4` / `spikesort_kilosort25` only -- no other step, no profile line. For a GPU node that fails every
+  Kilosort attempt with "CUDA-capable device(s) is/are busy or unavailable" (holygpu8a19102, v3 round b07-b31 and EF410 Part B).
+  Emily 2026-12-29, for EF410 Part B's 1207 relaunch only: "Relaunch, skip bad node" (an exception to the 2026-12-17 "no node
+  exclusion" rule, gpe-neuropixels DECISIONS.md). Empty / unset = the clusterOptions string as before. Checked at run time in
+  the generated `.command.run` of the Kilosort task (and not in preprocessing's), since `nextflow config` cannot parse this file.
 - `pipeline/lick_clean/lick_clean_raw.py`: `imec_uncertain(sync_file)` (the one reader of the mask, 0-based [first, last];
   empty without one) and `lick_samples` drops NIDAQ licks that map into it (no reliable imec sample). Without a mask the output
   is identical (20261204_EF410_g0: 2,878 onsets, same md5 as its existing onset file).

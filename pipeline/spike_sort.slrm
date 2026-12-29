@@ -136,6 +136,10 @@ export BAD_CHANNELS
 # EF_PHASE_TABLE    : true | false  (phase shift with the meta's own ADC table, np_adc_shift.py; EF 2026-12-06, see EF_FIXES.md)
 # EF_SILENCE_PERIODS: true | false  (zeros over <session>/ef_silence_periods.csv stretches before the sort; EF 2026-12-06)
 # EF_ALL_GPU        : true | false  (every nextflow step on `kempner` with 1 GPU, as before 2026-11-25; 60+ re-sorts only)
+# EF_KS_EXCLUDE_NODES: "" | node list (Slurm --exclude for the Kilosort steps ONLY, nextflow_slurm.config; EF 2026-12-29, Emily for
+#                     EF410 Part B's 1207 relaunch: "Relaunch, skip bad node"). Default empty = no exclusion; taken from the
+#                     environment of the job that runs the launcher (e.g. the resort batch's sbatch --wrap), so it is set per run,
+#                     not per profile
 DENOISING_METHOD="destripe"
 REMOVE_BAD_CHANNELS="false"
 BANDPASS_FILTER="true"
@@ -146,6 +150,8 @@ EF_PHASE_TABLE="false"
 EF_SILENCE_PERIODS="false"
 EF_ALL_GPU="false"
 export EF_ALL_GPU   # read by nextflow_slurm.config (default clusterOptions)
+EF_KS_EXCLUDE_NODES="${EF_KS_EXCLUDE_NODES:-}"
+export EF_KS_EXCLUDE_NODES   # read by nextflow_slurm.config (spikesort_kilosort4 / _kilosort25 clusterOptions only)
 
 # ================================
 # Build preprocessing args from knobs
