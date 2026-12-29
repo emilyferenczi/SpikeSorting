@@ -196,6 +196,35 @@ file): without the flag the copy = raw byte for byte ("copy left uncleaned", as 
 31,292 changed samples, 0 outside the bursts, sync channel untouched, lick_clean_diff.py all_changes_in_windows / rebuild_exact /
 no_clipping true (same_size false only because the test copy is the 120-s window).
 
+## Bad-channel threshold for tip-reference recordings (`EF_PSD_HF_THRESHOLD`, profile `emily_v3tip`; 2026-12-29)
+
+From 2026-12-29 EF410 records with the probe's own tip as reference (IMRO refid 2 on every channel) plus a 2-min external block
+(Emily 2026-12-29: "going with tip plus a 2-min external block today"). With the tip reference the power above 12 kHz on the two
+deeper channel clusters is 0.020-0.022 uV^2/Hz (external reference 0.010-0.014), right at `detect_bad_channels`' default
+`psd_hf_threshold` 0.02: the IBL rule flagged 53-114 of the 384 channels of 20261228_EF410_TipRef_g0 as noise (depending on the
+random chunks; 275 on the 107-s tip test), and the sort would have interpolated them. Every flag on these recordings, external ones
+included, comes from that rule (no dead, out or coherence flags). Test: gpe-gonogo-paper `neuropixels/qc/ef410ReferenceTestQC.py`
+(`badchan`), `<neuropixels_working_root>/QC/ef410_reference_test/bad_channels/`; plan `neuropixels/spikesorting/
+EF410_REFERENCE_SWITCH_PLAN.md`. Emily 2026-12-29: threshold "0.04 (Recommended)" (external days stay on emily_v3); the probe's
+two noisy channels "Yes, list both (Recommended)".
+- `pipeline/run_capsule_custom.py`: `--psd-hf-threshold <uV^2/Hz>` sets `preprocessing.detect_bad_channels.psd_hf_threshold`
+  (stored in `processing.json`, also as `preprocessing.ef_fixes.psd_hf_threshold`). Not given = SpikeInterface's 0.02, as before.
+- Launcher knob `EF_PSD_HF_THRESHOLD` (default empty; `spike_sort.slrm` adds `--psd-hf-threshold` only when it is set;
+  `shun_spikesort_pipeline.sh` knob lists), set only in the new profile `emily_v3tip` = emily_v3's settings + 0.04, own folders
+  (`spikesorting_v3_tip`). 0.04 has the same ratio to the tip floor (~1.8x) as 0.02 to the external floor and is 1.3x above the
+  highest tip channel (0.030); at 0.04 no channel is flagged on the three tip or the three external recordings tested (seeds 0-2).
+- `pipeline/bad_channels.conf`: channels 228 / 235 (Str_EF410_3sec_top map, y 4770 / 4665 um) for each tip session, so the tip
+  sessions interpolate the same two channels the external days' detection flags. They are 3x / 1.7x as noisy as their neighbours
+  as sorted in all five 12-22..12-28 recordings with either reference (37.6-39.1 / 21-23 uV vs 12-14 uV); with the tip reference
+  their power above 12 kHz stays below 0.02. One line per tip session (the key is matched as a substring of the folder name):
+  20261228_EF410_TipRef_g0 so far; a new tip session gets its line once its name is known, and only with this channel map.
+Checked on the iMac 2026-12-29: `detect_bad_channels`' own per-chunk code (identical in SpikeInterface 0.101.2 and 0.102.3) on the
+pipeline's detection input reproduces its result at 0.02 on all five recordings; the new argument parses to 0.04 / None;
+`spike_sort.slrm` adds `--psd-hf-threshold 0.04` only with the knob set; the profile lookup gives 0.04 for emily_v3tip and nothing
+for emily_v3 / emily_v3e410b; `bad_channels.conf` matches 20261228_EF410_TipRef_g0 only (not the TipRefTest / ExtRefTest folders).
+Not checked: a container run (the tip session's job log and `processing.json` should show psd_hf_threshold 0.04 and 2 manual
+channels added for interpolation).
+
 ## Running the test re-sort on Kempner (20260805_EF405_g0)
 
 The launcher has an `EF_FIXES` knob (default `false`), and `pipeline/user_profiles.conf` has a profile `emily_eftest`:

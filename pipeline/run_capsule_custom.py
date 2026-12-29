@@ -176,6 +176,13 @@ parser.add_argument(
     "saved for the sorter. For recordings with imec samples lost between sync pulses (EF410 20261205; Emily: 'for day 3: leave "
     "out the affected stretches'). Sessions without the file are unchanged.",
 )
+parser.add_argument(
+    "--psd-hf-threshold", type=float, default=None,
+    help="EF 2026-12-29: overrides detect_bad_channels' psd_hf_threshold (uV^2/Hz; the params file has none, so SpikeInterface's "
+    "default 0.02 applies). For EF410's tip-reference recordings: their high-frequency noise floor (0.020-0.022 on the two deeper "
+    "clusters, vs 0.010-0.014 with the external reference) sits at 0.02, so the default flags 53-277 healthy channels as noise and the "
+    "sort interpolates them. Not given = unchanged.",
+)
 
 
 # ============================================================================
@@ -643,6 +650,7 @@ if __name__ == "__main__":
     DESTRIPE_STRICT = args.destripe_strict
     EF_PHASE_TABLE = args.ef_phase_table
     EF_SILENCE_PERIODS = args.ef_silence_periods
+    PSD_HF_THRESHOLD = args.psd_hf_threshold
     FILTER_TYPE = args.filter_type or args.static_filter_type
     BANDPASS_FREQ_MIN = args.bandpass_freq_min
     BANDPASS_FREQ_MAX = args.bandpass_freq_max
@@ -711,7 +719,10 @@ if __name__ == "__main__":
     preprocessing_params["denoising_strategy"] = DENOISING_STRATEGY
     preprocessing_params["ef_fixes"] = dict(destripe_float32=DESTRIPE_FLOAT32, destripe_pad_to_group=DESTRIPE_PAD_TO_GROUP,
                                             destripe_strict=DESTRIPE_STRICT, phase_table_from_meta=EF_PHASE_TABLE,
-                                            silence_periods_file=EF_SILENCE_PERIODS)
+                                            silence_periods_file=EF_SILENCE_PERIODS, psd_hf_threshold=PSD_HF_THRESHOLD)
+    if PSD_HF_THRESHOLD is not None:
+        preprocessing_params["detect_bad_channels"]["psd_hf_threshold"] = PSD_HF_THRESHOLD
+        print(f"\t[custom] bad-channel detection: psd_hf_threshold {PSD_HF_THRESHOLD} uV^2/Hz (default 0.02)")
     preprocessing_params["remove_out_channels"] = REMOVE_OUT_CHANNELS
     preprocessing_params["remove_bad_channels"] = REMOVE_BAD_CHANNELS
     preprocessing_params["max_bad_channel_fraction"] = MAX_BAD_CHANNEL_FRACTION
